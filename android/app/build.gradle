@@ -1,0 +1,59 @@
+plugins {
+    id 'com.android.application'
+}
+
+def ciRunNumber = (System.getenv('GITHUB_RUN_NUMBER') ?: '1').isInteger()
+    ? System.getenv('GITHUB_RUN_NUMBER').toInteger()
+    : 1
+def appVersionCode = 100 + ciRunNumber
+def appVersionName = "1.0.${ciRunNumber}"
+
+android {
+    namespace 'com.talgol.keyboard'
+    compileSdk 34
+
+    signingConfigs {
+        talgol {
+            storeFile file('talgol-signing.p12')
+            storePassword 'talgol2025'
+            keyAlias 'talgol'
+            keyPassword 'talgol2025'
+            storeType 'PKCS12'
+        }
+    }
+
+    defaultConfig {
+        applicationId 'com.talgol.keyboard'
+        minSdk 24
+        targetSdk 34
+        versionCode appVersionCode
+        versionName appVersionName
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.talgol
+        }
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.talgol
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+
+    androidResources {
+        noCompress 'db', 'wasm'
+    }
+}
+
+dependencies {
+}

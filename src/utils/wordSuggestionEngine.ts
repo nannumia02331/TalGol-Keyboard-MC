@@ -1,0 +1,407 @@
+import initSqlJs, { Database, SqlJsStatic } from 'sql.js';
+import { getNativeImeConnection } from './androidBridge';
+
+export type SuggestionLang = 'en' | 'bn';
+
+interface DbWordRow {
+  word: string;
+  wordLower: string;
+  skeleton: string;
+  freq: number;
+}
+
+const ENGLISH_QUICK_FALLBACK = [
+  'TalGol', 'Keyboard', 'Bangla', 'Thanks', 'necessary', 'birthday',
+  'internationalization', 'Hello', 'Welcome', 'Today', 'Awesome', 'Settings',
+  'Theme', 'Layout', 'Voice', 'Typing', 'Please', 'Tomorrow',
+];
+
+const BENGALI_QUICK_FALLBACK = [
+  'আমি', 'বাংলা', 'বাংলাদেশ', 'আমার', 'আমরা', 'আপনি', 'ধন্যবাদ',
+  'ভালোবাসা', 'সুন্দর', 'গাইবান্ধা', 'তালগোল', 'কিবোর্ড', 'জন্মদিন',
+  'প্রয়োজনীয়', 'স্বাগতম', 'কেমন', 'কিভাবে', 'আজ',
+];
+
+let sqlPromise: Promise<SqlJsStatic> | null = null;
+const dbCache: Partial<Record<SuggestionLang, Database>> = {};
+const dbLoadPromises: Partial<Record<SuggestionLang, Promise<Database | null>>> = {};
+const listeners = new Set<() => void>();
+
+const MAX_SUGGESTION_CACHE = 64;
+const suggestionQueryCache = new Map<string, string[]>();
+
+export function clearSuggestionQueryCache(): void {
+  suggestionQueryCache.clear();
+}
+
+export function onSuggestionDbReady(cb: () => void): () => void {
+  listeners.add(cb);
+  return () => {
+    listeners.delete(cb);
+  };
+}
+
+function notifyDbReady(): void {
+  suggestionQueryCache.clear();
+  listeners.forEach((cb) => {
+    try {
+      cb();
+    } catch {
+      // ignore
+    }
+  });
+}
+
+async function getSqlRuntime(): Promise<SqlJsStatic> {
+  if (!sqlPromise) {
+    sqlPromise = initSqlJs({
+      locateFile: () => '/wasm/sql-wasm.wasm',
+    });
+  }
+  return sqlPromise;
+}
+
+export async function ensureSuggestionDbLoaded(lang: SuggestionLang): Promise<Database | null> {
+  if (typeof window === 'undefined') return null;
+  if (dbCache[lang]) return dbCache[lang]!;
+  if (dbLoadPromises[lang]) return dbLoadPromises[lang]!;
+
+  const dbUrl = lang === 'bn' ? '/db/bengali.db' : '/db/English.db';
+  dbLoadPromises[lang] = (async () => {
+    try {
+      const [SQL, res] = await Promise.all([getSqlRuntime(), fetch(dbUrl)]);
+      if (!res.ok) return null;
+      const buf = await res.arrayBuffer();
+      const db = new SQL.Database(new Uint8Array(buf));
+      dbCache[lang] = db;
+      notifyDbReady();
+      return db;
+    } catch {
+      return null;
+    }
+  })();
+
+  return dbLoadPromises[lang]!;
+}
+
+export function preloadSuggestionDatabases(): void {
+  if (typeof window === 'undefined') return;
+  if (getNativeImeConnection()?.queryWordSuggestions) {
+    return;
+  }
+  void ensureSuggestionDbLoaded('en');
+  void ensureSuggestionDbLoaded('bn');
+}
+
+export function englishSkeleton(word: string): string {
+  const w = word.toLowerCase();
+  if (!w) return '';
+  const first = w[0];
+  const rest = w.slice(1).replace(/[aeiou]/g, '');
+  const combined = first + rest;
+  let out = '';
+  for (let i = 0; i < combined.length; i++) {
+    if (i === 0 || combined[i] !== combined[i - 1]) {
+      out += combined[i];
+    }
+  }
+  return out;
+}
+
+export function bengaliSkeleton(word: string): string {
+  return word.replace(/[\u09BE-\u09CC\u09CD\u09D7]/g, '') || word;
+}
+
+function isEnglishVowel(ch: string): boolean {
+  return ch === 'a' || ch === 'e' || ch === 'i' || ch === 'o' || ch === 'u';
+}
+
+function isBengaliKarOrHasanta(ch: string): boolean {
+  const code = ch.charCodeAt(0);
+  return (code >= 0x09be && code <= 0x09cc) || code === 0x09cd || code === 0x09d7;
+}
+
+function scoreGuessMissing(
+  qChars: string[],
+  wChars: string[],
+  qSkel: string,
+  row: DbWordRow,
+  lang: SuggestionLang
+): number {
+  if (qChars.length === 0 || wChars.length < qChars.length) return -1;
+  if (qChars[0] !== wChars[0]) return -1;
+
+  // Greedy forward subsequence match with anchor tracking
+  let qi = 0;
+  let wi = 0;
+  let adjacentMatches = 0;
+  let prevMatchedWi = -2;
+  let skippedCost = 0;
+
+  while (qi < qChars.length && wi < wChars.length) {
+    if (qChars[qi] === wChars[wi]) {
+      if (wi === prevMatchedWi + 1) {
+        adjacentMatches += 1;
+      }
+      prevMatchedWi = wi;
+      qi += 1;
+      wi += 1;
+    } else {
+      const skipped = wChars[wi];
+      if (lang === 'en') {
+        if (isEnglishVowel(skipped)) {
+          skippedCost += 2;
+        } else if (wi > 0 && wChars[wi - 1] === skipped) {
+          skippedCost += 4;
+        } else {
+          skippedCost += 18;
+        }
+      } else {
+        if (isBengaliKarOrHasanta(skipped)) {
+          skippedCost += 2;
+        } else {
+          skippedCost += 18;
+        }
+      }
+      wi += 1;
+    }
+  }
+
+  if (qi < qChars.length) {
+    return -1;
+  }
+
+  // Account lightly for unconsumed tail characters
+  const tailLen = wChars.length - prevMatchedWi - 1;
+  const lastMatches = qChars[qChars.length - 1] === wChars[wChars.length - 1];
+
+  let score = 1000 + row.freq * 0.55;
+  score += adjacentMatches * 35;
+  if (lastMatches) score += 140;
+  if (row.skeleton === qSkel) score += 420;
+  else if (qSkel.length >= 2 && row.skeleton.startsWith(qSkel)) score += 220;
+  score -= skippedCost;
+  score -= tailLen * (lastMatches ? 0 : 4);
+  score -= Math.max(0, wChars.length - qChars.length) * 2.5;
+
+  return score;
+}
+
+function applyTypedCase(word: string, typedRaw: string, lang: SuggestionLang): string {
+  if (lang !== 'en' || !word || !typedRaw) return word;
+  if (
+    typedRaw.length >= 2 &&
+    typedRaw === typedRaw.toUpperCase() &&
+    /[A-Z]/.test(typedRaw)
+  ) {
+    return word.toUpperCase();
+  }
+  if (/^[A-Z]/.test(typedRaw)) {
+    return word[0].toUpperCase() + word.slice(1);
+  }
+  return word;
+}
+
+function queryDatabaseDirect(
+  db: Database,
+  lang: SuggestionLang,
+  typedRaw: string,
+  guessMissingLetters: boolean,
+  limit: number
+): string[] {
+  const trimmed = typedRaw.trim();
+  if (!trimmed) {
+    const stmt = db.prepare('SELECT word FROM words ORDER BY freq DESC LIMIT ?');
+    stmt.bind([limit]);
+    const out: string[] = [];
+    while (stmt.step()) {
+      const row = stmt.get();
+      if (row[0]) out.push(String(row[0]));
+    }
+    stmt.free();
+    return out;
+  }
+
+  const q = lang === 'en' ? trimmed.toLowerCase() : trimmed;
+  const qChars = Array.from(q);
+  const qFirst = qChars[0] || '';
+  const qSkel = lang === 'en' ? englishSkeleton(q) : bengaliSkeleton(q);
+
+  const candidates = new Map<string, DbWordRow>();
+
+  const addRowsFromStmt = (sql: string, params: Array<string | number>) => {
+    const stmt = db.prepare(sql);
+    stmt.bind(params);
+    while (stmt.step()) {
+      const row = stmt.get();
+      const word = String(row[0] ?? '');
+      const wordLower = String(row[1] ?? '');
+      const skeleton = String(row[2] ?? '');
+      const freq = Number(row[3] ?? 100);
+      if (word && !candidates.has(wordLower)) {
+        candidates.set(wordLower, { word, wordLower, skeleton, freq });
+      }
+    }
+    stmt.free();
+  };
+
+  // 1. Exact & Prefix matches
+  addRowsFromStmt(
+    'SELECT word, word_lower, skeleton, freq FROM words WHERE word_lower LIKE ? ORDER BY freq DESC, length(word_lower) ASC LIMIT 45',
+    [`${q}%`]
+  );
+
+  // 2. Guess Missing Letters: Skeleton + First-Char Subsequence candidates
+  if (guessMissingLetters && qChars.length >= 2) {
+    if (qSkel.length >= 2) {
+      addRowsFromStmt(
+        'SELECT word, word_lower, skeleton, freq FROM words WHERE skeleton LIKE ? ORDER BY freq DESC, length(word_lower) ASC LIMIT 60',
+        [`${qSkel}%`]
+      );
+    }
+    addRowsFromStmt(
+      'SELECT word, word_lower, skeleton, freq FROM words WHERE first_char = ? AND length(word_lower) >= ? ORDER BY freq DESC LIMIT 450',
+      [qFirst, qChars.length]
+    );
+  }
+
+  const scored: Array<{ word: string; score: number }> = [];
+
+  for (const row of candidates.values()) {
+    const wChars = Array.from(row.wordLower);
+    if (row.wordLower === q) {
+      scored.push({ word: row.word, score: 5000 + row.freq });
+      continue;
+    }
+    if (row.wordLower.startsWith(q)) {
+      const score = 2600 + row.freq - Math.max(0, wChars.length - qChars.length) * 8;
+      scored.push({ word: row.word, score });
+      continue;
+    }
+    if (guessMissingLetters && qChars.length >= 2) {
+      const guessScore = scoreGuessMissing(qChars, wChars, qSkel, row, lang);
+      if (guessScore > 0) {
+        scored.push({ word: row.word, score: guessScore });
+      }
+    }
+  }
+
+  scored.sort((a, b) => b.score - a.score);
+
+  const result: string[] = [];
+  const seenOut = new Set<string>();
+  for (const item of scored) {
+    const cased = applyTypedCase(item.word, trimmed, lang);
+    const dedupKey = lang === 'en' ? cased.toLowerCase() : cased;
+    if (!seenOut.has(dedupKey)) {
+      seenOut.add(dedupKey);
+      result.push(cased);
+      if (result.length >= limit) break;
+    }
+  }
+
+  if (result.length < 4 && candidates.size > 0 && qChars.length <= 2) {
+    for (const row of candidates.values()) {
+      const cased = applyTypedCase(row.word, trimmed, lang);
+      const dedupKey = lang === 'en' ? cased.toLowerCase() : cased;
+      if (!seenOut.has(dedupKey) && row.wordLower.startsWith(q)) {
+        seenOut.add(dedupKey);
+        result.push(cased);
+        if (result.length >= limit) break;
+      }
+    }
+  }
+
+  return result;
+}
+
+export function queryWordSuggestionsSync(
+  lang: SuggestionLang,
+  typedWord: string,
+  guessMissingLetters = true,
+  limit = 10
+): string[] {
+  const nativeConn = getNativeImeConnection();
+  const hasNative = Boolean(nativeConn?.queryWordSuggestions);
+  const db = dbCache[lang];
+  const cacheKey = `${lang}|${typedWord}|${guessMissingLetters ? 1 : 0}|${limit}|${hasNative ? 'n' : db ? 'd' : 'f'}`;
+  const cached = suggestionQueryCache.get(cacheKey);
+  if (cached) {
+    // Refresh insertion order for LRU behavior
+    suggestionQueryCache.delete(cacheKey);
+    suggestionQueryCache.set(cacheKey, cached);
+    return cached;
+  }
+
+  const writeCache = (res: string[]): string[] => {
+    if (suggestionQueryCache.size >= MAX_SUGGESTION_CACHE) {
+      const oldestKey = suggestionQueryCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        suggestionQueryCache.delete(oldestKey);
+      }
+    }
+    suggestionQueryCache.set(cacheKey, res);
+    return res;
+  };
+
+  // 1. Prefer native Android SQLite database query inside IME WebView
+  if (nativeConn?.queryWordSuggestions) {
+    try {
+      const raw = nativeConn.queryWordSuggestions(lang, typedWord, guessMissingLetters, limit);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return writeCache(parsed.filter((x): x is string => typeof x === 'string'));
+        }
+      }
+    } catch {
+      // fallback to JS SQLite
+    }
+  }
+
+  // 2. Query SQL.js loaded English.db / bengali.db
+  if (db) {
+    try {
+      return writeCache(queryDatabaseDirect(db, lang, typedWord, guessMissingLetters, limit));
+    } catch {
+      // fallback below
+    }
+  } else {
+    void ensureSuggestionDbLoaded(lang);
+  }
+
+  // 3. Instant warm startup fallback while .db initializes (~40ms)
+  const quickPool = lang === 'bn' ? BENGALI_QUICK_FALLBACK : ENGLISH_QUICK_FALLBACK;
+  const trimmed = typedWord.trim();
+  if (!trimmed) return writeCache(quickPool.slice(0, limit));
+  const q = lang === 'en' ? trimmed.toLowerCase() : trimmed;
+  const qChars = Array.from(q);
+  const qSkel = lang === 'en' ? englishSkeleton(q) : bengaliSkeleton(q);
+
+  const scored = quickPool
+    .map((word) => {
+      const wordLower = lang === 'en' ? word.toLowerCase() : word;
+      if (wordLower.startsWith(q)) return { word, score: 2600 };
+      if (guessMissingLetters && qChars.length >= 2) {
+        const s = scoreGuessMissing(
+          qChars,
+          Array.from(wordLower),
+          qSkel,
+          {
+            word,
+            wordLower,
+            skeleton: lang === 'en' ? englishSkeleton(word) : bengaliSkeleton(word),
+            freq: 900,
+          },
+          lang
+        );
+        return { word, score: s };
+      }
+      return { word, score: -1 };
+    })
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .map((x) => applyTypedCase(x.word, trimmed, lang));
+
+  return writeCache(scored.slice(0, limit));
+}

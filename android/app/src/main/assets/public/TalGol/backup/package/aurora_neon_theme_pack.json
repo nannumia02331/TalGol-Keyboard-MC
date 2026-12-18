@@ -1,0 +1,10 @@
+{
+  "name": "Aurora Neon Pack",
+  "packageName": "com.talgol.sample.aurora.neon",
+  "keyboardBackground": "#0B1120",
+  "keyBackground": "#1E293B",
+  "keyTextColor": "#38BDF8",
+  "accentColor": "#6366F1",
+  "cornerRadius": 11,
+  "glossy": true
+}

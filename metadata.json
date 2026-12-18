@@ -1,0 +1,10 @@
+{
+  "name": "TalGol Keyboard MC",
+  "description": "Custom Bengali \u0026 English IME keyboard studio with multi-tap keys, key combination rules, rich themes, per-key sizing, visual effects, custom audio, and built-in voice input.",
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

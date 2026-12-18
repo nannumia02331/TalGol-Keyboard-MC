@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TalGol Keyboard</string>
+    <string name="ime_name">TalGol Keyboard</string>
+    <string name="subtype_bangla">বাংলা (TalGol)</string>
+    <string name="subtype_english">English (TalGol)</string>
+</resources>

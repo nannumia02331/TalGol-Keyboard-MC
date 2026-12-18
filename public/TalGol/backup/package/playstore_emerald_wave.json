@@ -1,0 +1,10 @@
+{
+  "themeName": "Emerald Wave Bridge",
+  "packageName": "com.playstore.theme.emerald.wave",
+  "backgroundColor": "#022C22",
+  "keyColor": "#065F46",
+  "textColor": "#ECFDF5",
+  "accent": "#10B981",
+  "cornerRadius": 12,
+  "glossy": true
+}
