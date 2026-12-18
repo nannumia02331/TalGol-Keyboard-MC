@@ -58,7 +58,7 @@ export const KEY_SHAPE_OPTIONS: KeyShapeMeta[] = [
   { id: 'chevron_2d', label: 'শেভরন (2D)', desc: 'তীর-চিহ্নিত ডানমুখী ব্যানার কী', recommendedRadius: 4, dimension: '2d' },
   { id: 'side_stripe_2d', label: 'সাইড স্ট্রাইপ (2D)', desc: 'দুই পাশে উল্লম্ব কালার-স্ট্রাইপ ব্যান্ড', recommendedRadius: 8, dimension: '2d' },
   { id: 'capsule_2d', label: 'ওভাল ক্যাপসুল (2D)', desc: 'মসৃণ ডিম্বাকৃতি ওভাল ক্যাপসুল', recommendedRadius: 24, dimension: '2d' },
-  { id: 'circle_2d', label: 'সার্কেল (2D)', desc: 'নিখুঁত বৃত্তাকার গোলাকার কী', recommendedRadius: 999, dimension: '2d' },
+  { id: 'circle_2d', label: 'সার্কেল (2D)', desc: 'নিখুঁত বৃত্তাকার গোলাকার কী', recommendedRadius: 24, dimension: '2d' },
   { id: 'octagon_2d', label: 'অক্টাগন (2D)', desc: 'অষ্টভুজ জ্যামিতিক ফ্ল্যাট কী', recommendedRadius: 2, dimension: '2d' },
   { id: 'leaf_2d', label: 'লিফ (2D)', desc: 'সবুজ পাতার মতো ডালপালা আকৃতি', recommendedRadius: 18, dimension: '2d' },
   { id: 'panel_2d', label: 'প্যানেল (2D)', desc: 'খাঁজকাটা ব্র্যাকেট প্যানেল ফ্রেম', recommendedRadius: 6, dimension: '2d' },
@@ -118,12 +118,65 @@ export interface ResolvedKeyShapeStyles {
   extraDepthPx?: number;
 }
 
-function buildPoly(pts: Array<[number, number]>): {
+function roundPolygonPoints(
+  pts: Array<[number, number]>,
+  cornerRadius: number
+): Array<[number, number]> {
+  const r = Math.max(0, cornerRadius);
+  if (r <= 0 || pts.length < 3) return pts;
+
+  const frac = Math.min(0.42, (r / 24) * 0.42);
+  const out: Array<[number, number]> = [];
+  const n = pts.length;
+  const subSteps = 3;
+
+  for (let i = 0; i < n; i++) {
+    const p0 = pts[(i - 1 + n) % n];
+    const p1 = pts[i];
+    const p2 = pts[(i + 1) % n];
+
+    const dx0 = p0[0] - p1[0];
+    const dy0 = p0[1] - p1[1];
+    const dx1 = p2[0] - p1[0];
+    const dy1 = p2[1] - p1[1];
+
+    const len0 = Math.hypot(dx0, dy0);
+    const len1 = Math.hypot(dx1, dy1);
+    if (len0 < 0.01 || len1 < 0.01) {
+      out.push(p1);
+      continue;
+    }
+
+    const cut = Math.min(18, Math.min(len0, len1) * frac);
+    const t0 = cut / len0;
+    const t1 = cut / len1;
+
+    const ax = p1[0] + dx0 * t0;
+    const ay = p1[1] + dy0 * t0;
+    const bx = p1[0] + dx1 * t1;
+    const by = p1[1] + dy1 * t1;
+
+    for (let s = 0; s <= subSteps; s++) {
+      const u = s / subSteps;
+      const inv = 1 - u;
+      const x = inv * inv * ax + 2 * inv * u * p1[0] + u * u * bx;
+      const y = inv * inv * ay + 2 * inv * u * p1[1] + u * u * by;
+      out.push([Number(x.toFixed(2)), Number(y.toFixed(2))]);
+    }
+  }
+  return out;
+}
+
+function buildPoly(
+  pts: Array<[number, number]>,
+  cornerRadius = 0
+): {
   clipPath: string;
   outlinePoints: string;
 } {
-  const clipPath = `polygon(${pts.map(([x, y]) => `${x}% ${y}%`).join(', ')})`;
-  const outlinePoints = pts
+  const resolvedPts = roundPolygonPoints(pts, cornerRadius);
+  const clipPath = `polygon(${resolvedPts.map(([x, y]) => `${x}% ${y}%`).join(', ')})`;
+  const outlinePoints = resolvedPts
     .map(([x, y]) => `${Math.max(1, Math.min(99, x))},${Math.max(1, Math.min(99, y))}`)
     .join(' ');
   return { clipPath, outlinePoints };
@@ -488,15 +541,16 @@ export function getKeyShapeStylePatch(
   isPressed = false
 ): ResolvedKeyShapeStyles {
   const s = shape ?? 'standard';
-  const r = keyStyle.cornerRadius ?? 8;
+  const r = Math.max(0, keyStyle.cornerRadius ?? 8);
+  const pillOrRadius = r >= 20 ? '9999px' : `${r}px`;
   const isSpecial = Boolean(key?.role && key.role !== 'char');
   const isSpace = key?.role === 'space';
   const customBorderCol = keyStyle.borderColor || accentColor || 'rgba(148,163,184,0.68)';
 
   const resolvePoly = (pts: Array<[number, number]>, opts?: { is3d?: boolean; glossy?: boolean; strokeCol?: string; extraOverlay?: string }) => {
-    const built = buildPoly(pts);
+    const built = buildPoly(pts, r);
     return {
-      borderRadius: '4px',
+      borderRadius: `${r}px`,
       clipPath: built.clipPath,
       polygonOutlinePoints: built.outlinePoints,
       polygonOutlineStroke:
@@ -518,16 +572,36 @@ export function getKeyShapeStylePatch(
 
   switch (s) {
     case 'folder_tab': {
-      const poly = isSpace
-        ? 'polygon(3% 0%, 44% 0%, 49% 14%, 97% 14%, 100% 24%, 100% 84%, 96% 100%, 4% 100%, 0% 84%, 0% 14%)'
-        : 'polygon(10% 0%, 45% 0%, 56% 14%, 90% 14%, 100% 24%, 100% 86%, 89% 100%, 11% 100%, 0% 86%, 0% 12%)';
-      const svgPts = isSpace
-        ? '3,1 44,1 49,14 97,14 99,24 99,84 96,99 4,99 1,84 1,14'
-        : '10,1 45,1 56,14 90,14 99,24 99,86 89,99 11,99 1,86 1,12';
+      const folderPts: Array<[number, number]> = isSpace
+        ? [
+            [3, 0],
+            [44, 0],
+            [49, 14],
+            [97, 14],
+            [100, 24],
+            [100, 84],
+            [96, 100],
+            [4, 100],
+            [0, 84],
+            [0, 14],
+          ]
+        : [
+            [10, 0],
+            [45, 0],
+            [56, 14],
+            [90, 14],
+            [100, 24],
+            [100, 86],
+            [89, 100],
+            [11, 100],
+            [0, 86],
+            [0, 12],
+          ];
+      const built = buildPoly(folderPts, r);
       return {
-        borderRadius: '2px',
-        clipPath: poly,
-        polygonOutlinePoints: svgPts,
+        borderRadius: `${r}px`,
+        clipPath: built.clipPath,
+        polygonOutlinePoints: built.outlinePoints,
         polygonOutlineStroke:
           keyStyle.borderWidth && keyStyle.borderWidth > 0 ? keyStyle.borderColor || accentColor : customBorderCol,
         borderOverride: 'none',
@@ -539,20 +613,20 @@ export function getKeyShapeStylePatch(
 
     case 'rectangle':
       return {
-        borderRadius: `${Math.min(4, r)}px`,
+        borderRadius: `${r}px`,
       };
 
     case 'pill_round':
     case 'capsule_2d':
       return {
-        borderRadius: '9999px',
+        borderRadius: pillOrRadius,
         borderOverride: s === 'capsule_2d' ? `1.5px solid ${customBorderCol}` : undefined,
         boxShadowExtra: isSpecial || s === 'capsule_2d' ? 'inset 0 1px 0 rgba(255,255,255,0.34)' : undefined,
       };
 
     case 'keycap_3d':
       return {
-        borderRadius: `${Math.max(5, Math.min(14, r))}px`,
+        borderRadius: `${r}px`,
         extraDepthPx: isPressed ? 1 : 4,
         borderOverride:
           keyStyle.borderWidth && keyStyle.borderWidth > 0
@@ -564,7 +638,7 @@ export function getKeyShapeStylePatch(
 
     case 'soft_3d':
       return {
-        borderRadius: `${Math.max(8, r)}px`,
+        borderRadius: `${r}px`,
         extraDepthPx: isPressed ? 1 : 3,
         boxShadowExtra:
           'inset 0 2px 4px rgba(255,255,255,0.42), inset 0 -2px 4px rgba(15,23,42,0.16), 0 3px 6px rgba(15,23,42,0.18)',
@@ -572,7 +646,7 @@ export function getKeyShapeStylePatch(
 
     case 'typewriter':
       return {
-        borderRadius: '9999px',
+        borderRadius: pillOrRadius,
         borderOverride: `2px solid ${keyStyle.borderColor || 'rgba(226,232,240,0.72)'}`,
         boxShadowExtra:
           'inset 0 1.5px 0 rgba(255,255,255,0.45), 0 2px 0 rgba(15,23,42,0.45)',
@@ -580,30 +654,50 @@ export function getKeyShapeStylePatch(
 
     case 'pixel_3d':
       return {
-        borderRadius: '0px',
+        borderRadius: `${r}px`,
         borderOverride: `2px solid ${keyStyle.borderColor || 'rgba(15,23,42,0.55)'}`,
         boxShadowExtra: isPressed
           ? 'inset 1px 1px 0 rgba(0,0,0,0.35)'
           : 'inset -2px -2px 0 rgba(0,0,0,0.28), inset 2px 2px 0 rgba(255,255,255,0.32), 2px 2px 0 rgba(0,0,0,0.4)',
       };
 
-    case 'cyber_tab':
+    case 'cyber_tab': {
+      const cyberPts: Array<[number, number]> = isSpace
+        ? [
+            [0, 0],
+            [96, 0],
+            [100, 18],
+            [100, 100],
+            [4, 100],
+            [0, 82],
+          ]
+        : [
+            [0, 0],
+            [86, 0],
+            [100, 18],
+            [100, 100],
+            [14, 100],
+            [0, 82],
+          ];
+      const built = buildPoly(cyberPts, r);
       return {
-        borderRadius: '4px',
-        clipPath: isSpace
-          ? 'polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px))'
-          : 'polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 7px 100%, 0 calc(100% - 7px))',
-        polygonOutlinePoints: isSpace
-          ? '1,1 96,1 99,18 99,99 4,99 1,82'
-          : '1,1 86,1 99,18 99,99 14,99 1,82',
+        borderRadius: `${r}px`,
+        clipPath:
+          r === 0
+            ? isSpace
+              ? 'polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px))'
+              : 'polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 7px 100%, 0 calc(100% - 7px))'
+            : built.clipPath,
+        polygonOutlinePoints: built.outlinePoints,
         polygonOutlineStroke: `${accentColor}AA`,
         borderOverride: 'none',
         boxShadowExtra: `inset 0 0 0 1px ${accentColor}66`,
       };
+    }
 
     case 'squircle_pro':
       return {
-        borderRadius: `${Math.max(12, Math.min(20, r + 4))}px`,
+        borderRadius: `${r}px`,
         boxShadowExtra: 'inset 0 1px 1px rgba(255,255,255,0.35)',
       };
 
@@ -618,7 +712,7 @@ export function getKeyShapeStylePatch(
 
     case 'floating_glass':
       return {
-        borderRadius: `${Math.max(10, r)}px`,
+        borderRadius: `${r}px`,
         borderOverride: '1px solid rgba(255,255,255,0.38)',
         boxShadowExtra:
           'inset 0 1px 1px rgba(255,255,255,0.48), 0 6px 14px rgba(15,23,42,0.24)',
@@ -626,16 +720,16 @@ export function getKeyShapeStylePatch(
 
     case 'neon_frame':
       return {
-        borderRadius: `${Math.max(8, r)}px`,
+        borderRadius: `${r}px`,
         borderOverride: `1.5px solid ${accentColor}`,
         boxShadowExtra: `0 0 8px ${accentColor}77, inset 0 0 6px ${accentColor}33`,
       };
 
     case 'leaf_petal': {
-      const large = Math.max(12, Math.min(24, r + 6));
-      const small = Math.max(3, Math.round(r * 0.35));
+      const large = r === 0 ? 0 : Math.min(32, Math.round(r * 1.35) + 2);
+      const small = Math.round(r * 0.25);
       return {
-        borderRadius: `${large}px ${small}px ${large}px ${small}px`,
+        borderRadius: r === 0 ? '0px' : `${large}px ${small}px ${large}px ${small}px`,
         borderOverride: `1px solid ${keyStyle.borderColor || 'rgba(255,255,255,0.26)'}`,
         boxShadowExtra:
           'inset 0 1px 2px rgba(255,255,255,0.35), 0 2px 5px rgba(15,23,42,0.2)',
@@ -658,7 +752,7 @@ export function getKeyShapeStylePatch(
 
     case 'macaron_cushion':
       return {
-        borderRadius: `${Math.max(14, Math.min(24, r + 8))}px`,
+        borderRadius: `${r}px`,
         extraDepthPx: isPressed ? 1 : 4,
         borderOverride: '1.5px solid rgba(255,255,255,0.48)',
         boxShadowExtra:
@@ -666,16 +760,32 @@ export function getKeyShapeStylePatch(
       };
 
     case 'crystal_notch': {
-      const poly = isSpace
-        ? 'polygon(0% 18%, 4% 0%, 96% 0%, 100% 18%, 100% 82%, 96% 100%, 4% 100%, 0% 82%)'
-        : 'polygon(0% 18%, 14% 0%, 86% 0%, 100% 18%, 100% 82%, 86% 100%, 14% 100%, 0% 82%)';
-      const svgPts = isSpace
-        ? '1,18 4,1 96,1 99,18 99,82 96,99 4,99 1,82'
-        : '1,18 14,1 86,1 99,18 99,82 86,99 14,99 1,82';
+      const crystalPts: Array<[number, number]> = isSpace
+        ? [
+            [0, 18],
+            [4, 0],
+            [96, 0],
+            [100, 18],
+            [100, 82],
+            [96, 100],
+            [4, 100],
+            [0, 82],
+          ]
+        : [
+            [0, 18],
+            [14, 0],
+            [86, 0],
+            [100, 18],
+            [100, 82],
+            [86, 100],
+            [14, 100],
+            [0, 82],
+          ];
+      const built = buildPoly(crystalPts, r);
       return {
-        borderRadius: '3px',
-        clipPath: poly,
-        polygonOutlinePoints: svgPts,
+        borderRadius: `${r}px`,
+        clipPath: built.clipPath,
+        polygonOutlinePoints: built.outlinePoints,
         polygonOutlineStroke: `rgba(255,255,255,0.52)`,
         borderOverride: 'none',
         boxShadowExtra: `inset 0 2px 6px rgba(255,255,255,0.22), 0 0 8px ${accentColor}33`,
@@ -683,10 +793,10 @@ export function getKeyShapeStylePatch(
     }
 
     case 'wave_arch': {
-      const archTop = Math.max(14, Math.min(26, r + 8));
-      const baseBottom = Math.max(4, Math.round(r * 0.45));
+      const archTop = r === 0 ? 0 : Math.min(34, Math.round(r * 1.4) + 2);
+      const baseBottom = Math.round(r * 0.4);
       return {
-        borderRadius: `${archTop}px ${archTop}px ${baseBottom}px ${baseBottom}px`,
+        borderRadius: r === 0 ? '0px' : `${archTop}px ${archTop}px ${baseBottom}px ${baseBottom}px`,
         extraDepthPx: isPressed ? 1 : 3,
         borderOverride: `1px solid ${keyStyle.borderColor || 'rgba(255,255,255,0.26)'}`,
         boxShadowExtra:
@@ -697,20 +807,20 @@ export function getKeyShapeStylePatch(
     // ==================== NEW 2D KEY SHAPES ====================
     case 'outline_2d':
       return {
-        borderRadius: `${Math.max(8, r)}px`,
+        borderRadius: `${r}px`,
         borderOverride: `2px solid ${keyStyle.borderColor || accentColor}`,
         boxShadowExtra: `inset 0 0 0 1px rgba(255,255,255,0.22)`,
       };
 
     case 'dashed_2d':
       return {
-        borderRadius: `${Math.max(8, r)}px`,
+        borderRadius: `${r}px`,
         borderOverride: `2px dashed ${keyStyle.borderColor || accentColor}`,
       };
 
     case 'dotted_2d':
       return {
-        borderRadius: `${Math.max(8, r)}px`,
+        borderRadius: `${r}px`,
         borderOverride: `2px dotted ${keyStyle.borderColor || accentColor}`,
         backgroundOverlay:
           'radial-gradient(circle, rgba(255,255,255,0.26) 20%, transparent 22%)',
@@ -719,7 +829,7 @@ export function getKeyShapeStylePatch(
 
     case 'stripe_2d':
       return {
-        borderRadius: `${Math.max(8, r)}px`,
+        borderRadius: `${r}px`,
         borderOverride: `1.5px solid ${customBorderCol}`,
         backgroundOverlay:
           'repeating-linear-gradient(135deg, rgba(255,255,255,0.18) 0px, rgba(255,255,255,0.18) 6px, transparent 6px, transparent 12px)',
@@ -727,14 +837,14 @@ export function getKeyShapeStylePatch(
 
     case 'double_border_2d':
       return {
-        borderRadius: `${Math.max(8, r)}px`,
+        borderRadius: `${r}px`,
         borderOverride: `2px solid ${keyStyle.borderColor || accentColor}`,
         boxShadowExtra: `inset 0 0 0 2px rgba(255,255,255,0.48), inset 0 0 0 3.5px ${keyStyle.borderColor || accentColor}`,
       };
 
     case 'corner_cut_2d':
       return {
-        borderRadius: `${Math.max(4, Math.min(10, r))}px`,
+        borderRadius: `${r}px`,
         borderOverride: `1.5px solid ${keyStyle.borderColor || accentColor}`,
         backgroundOverlay: `radial-gradient(circle at 0% 0%, ${accentColor}55 0%, ${accentColor}55 9px, transparent 10px), radial-gradient(circle at 100% 0%, ${accentColor}55 0%, ${accentColor}55 9px, transparent 10px), radial-gradient(circle at 0% 100%, ${accentColor}55 0%, ${accentColor}55 9px, transparent 10px), radial-gradient(circle at 100% 100%, ${accentColor}55 0%, ${accentColor}55 9px, transparent 10px)`,
       };
@@ -780,7 +890,7 @@ export function getKeyShapeStylePatch(
 
     case 'stitch_2d':
       return {
-        borderRadius: `${Math.max(8, r)}px`,
+        borderRadius: `${r}px`,
         borderOverride: `1.5px solid ${customBorderCol}`,
         boxShadowExtra: `inset 0 0 0 2px rgba(255,255,255,0.32)`,
         backgroundOverlay: `repeating-linear-gradient(90deg, ${customBorderCol} 0 4px, transparent 4px 8px)`,
@@ -795,7 +905,7 @@ export function getKeyShapeStylePatch(
 
     case 'side_stripe_2d':
       return {
-        borderRadius: `${Math.max(6, r)}px`,
+        borderRadius: `${r}px`,
         borderOverride: `1.5px solid ${customBorderCol}`,
         backgroundOverlay: `linear-gradient(90deg, ${accentColor}44 0%, ${accentColor}44 14%, transparent 14.5%, transparent 85.5%, ${accentColor}44 86%, ${accentColor}44 100%)`,
       };
@@ -803,7 +913,7 @@ export function getKeyShapeStylePatch(
     // ==================== NEW 3D KEY SHAPES ====================
     case 'glossy_3d':
       return {
-        borderRadius: `${Math.max(12, Math.min(22, r + 4))}px`,
+        borderRadius: `${r}px`,
         extraDepthPx: isPressed ? 1 : 4,
         borderOverride: `1.5px solid rgba(255,255,255,0.68)`,
         backgroundOverlay:
@@ -815,7 +925,7 @@ export function getKeyShapeStylePatch(
 
     case 'bevel_3d':
       return {
-        borderRadius: `${Math.max(4, Math.min(10, r))}px`,
+        borderRadius: `${r}px`,
         extraDepthPx: isPressed ? 1 : 4,
         borderOverride: `1.5px solid rgba(255,255,255,0.42)`,
         backgroundOverlay:
@@ -839,7 +949,7 @@ export function getKeyShapeStylePatch(
 
     case 'layered_3d':
       return {
-        borderRadius: `${Math.max(8, r)}px`,
+        borderRadius: `${r}px`,
         extraDepthPx: isPressed ? 1 : 5,
         borderOverride: `1.5px solid rgba(255,255,255,0.48)`,
         backgroundOverlay:
@@ -851,7 +961,7 @@ export function getKeyShapeStylePatch(
 
     case 'metallic_3d':
       return {
-        borderRadius: `${Math.max(6, r)}px`,
+        borderRadius: `${r}px`,
         extraDepthPx: isPressed ? 1 : 4,
         borderOverride: '1.5px solid rgba(226,232,240,0.85)',
         backgroundOverlay:
@@ -863,7 +973,7 @@ export function getKeyShapeStylePatch(
 
     case 'glass_3d':
       return {
-        borderRadius: `${Math.max(10, r + 2)}px`,
+        borderRadius: `${r}px`,
         extraDepthPx: isPressed ? 1 : 4,
         borderOverride: '1.5px solid rgba(255,255,255,0.68)',
         backdropFilterExtra: 'blur(10px) saturate(145%)',
@@ -876,7 +986,7 @@ export function getKeyShapeStylePatch(
 
     case 'neon_3d':
       return {
-        borderRadius: `${Math.max(8, r)}px`,
+        borderRadius: `${r}px`,
         extraDepthPx: isPressed ? 1 : 4,
         borderOverride: `2px solid ${accentColor}`,
         backgroundOverlay:
@@ -888,7 +998,7 @@ export function getKeyShapeStylePatch(
 
     case 'textured_3d':
       return {
-        borderRadius: `${Math.max(7, r)}px`,
+        borderRadius: `${r}px`,
         extraDepthPx: isPressed ? 1 : 4,
         borderOverride: '1.5px solid rgba(255,255,255,0.34)',
         backgroundOverlay:
@@ -900,7 +1010,7 @@ export function getKeyShapeStylePatch(
 
     case 'cartoon_3d':
       return {
-        borderRadius: `${Math.max(10, Math.min(18, r + 2))}px`,
+        borderRadius: `${r}px`,
         extraDepthPx: isPressed ? 1 : 4,
         borderOverride: `2px solid ${keyStyle.borderColor || '#0F172A'}`,
         backgroundOverlay:
@@ -945,7 +1055,7 @@ export function getKeyShapeStylePatch(
 
     case 'circle_2d':
       return {
-        borderRadius: '9999px',
+        borderRadius: pillOrRadius,
         borderOverride: `2px solid ${customBorderCol}`,
         boxShadowExtra: 'inset 0 1px 0 rgba(255,255,255,0.4)',
       };
@@ -980,12 +1090,16 @@ export function getKeyShapeStylePatch(
     case 'chevron_left_2d':
       return resolvePoly(POLY_CHEVRON_LEFT, { is3d: false });
 
-    case 'swept_petal_2d':
+    case 'swept_petal_2d': {
+      const lg = r === 0 ? 0 : Math.min(30, Math.round(r * 1.25));
+      const xl = r === 0 ? 0 : Math.min(40, Math.round(r * 1.75));
+      const sm = Math.round(r * 0.33);
       return {
-        borderRadius: '22px 6px 32px 6px',
+        borderRadius: r === 0 ? '0px' : `${lg}px ${sm}px ${xl}px ${sm}px`,
         borderOverride: `1.5px solid ${customBorderCol}`,
         boxShadowExtra: 'inset 0 1px 0 rgba(255,255,255,0.34)',
       };
+    }
 
     case 'leaf_3d':
       return resolvePoly(POLY_LEAF, { is3d: true, glossy: true });

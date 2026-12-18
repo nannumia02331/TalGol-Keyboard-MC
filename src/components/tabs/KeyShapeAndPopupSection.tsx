@@ -10,6 +10,7 @@ import {
 } from '../../types/keyboard';
 import { getKeyImageObjectStyle, KEY_IMAGE_SCALE_OPTIONS } from '../../utils/keyImageScale';
 import {
+  getKeyShapeStylePatch,
   getPopupAnimationClass,
   getPopupPresentationConfig,
   KEY_SHAPE_OPTIONS,
@@ -179,7 +180,7 @@ export const KeyShapeAndPopupSection: React.FC<KeyShapeAndPopupSectionProps> = (
           <h3 className="text-base font-bold text-slate-900">কী-গুলোর শেপ</h3>
           <div
             data-testid="key-shape-dimension-filter"
-            className="flex items-center gap-1 bg-white/90 border border-emerald-200 rounded-xl p-0.5"
+            className="flex items-center gap-1 bg-white/95 border border-emerald-200 rounded-xl p-0.5"
           >
             {(
               [
@@ -194,7 +195,7 @@ export const KeyShapeAndPopupSection: React.FC<KeyShapeAndPopupSectionProps> = (
                   key={f.id}
                   type="button"
                   onClick={() => setShapeDimensionFilter(f.id)}
-                  className={`px-2 py-0.5 rounded-lg text-[11px] font-bold transition-all ${
+                  className={`px-2 py-0.5 rounded-lg text-[11px] font-bold transition-colors ${
                     isSel
                       ? 'bg-emerald-600 text-white shadow-xs'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-emerald-50'
@@ -207,9 +208,119 @@ export const KeyShapeAndPopupSection: React.FC<KeyShapeAndPopupSectionProps> = (
           </div>
         </div>
 
+        {/* Key Corner Radius Slider & Live Preview directly accessible at top */}
+        <div className="rounded-xl bg-white/95 border border-emerald-200/80 p-3 space-y-2.5 shadow-xs">
+          <div className="flex items-center justify-between gap-3">
+            <h4 className="text-sm font-bold text-slate-900">কী কর্নার রেডিয়াস</h4>
+            <div className="flex items-center gap-2 shrink-0">
+              <span
+                data-testid="key-corner-radius-value"
+                className="text-sm font-bold font-mono-tabular text-teal-700"
+              >
+                {cornerRadius} dp
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  onChangeCornerRadius(
+                    KEY_SHAPE_OPTIONS.find((k) => k.id === currentKeyShape)?.recommendedRadius ?? 8
+                  )
+                }
+                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                title="Reset corner radius to shape default"
+                aria-label="Reset corner radius"
+              >
+                <RotateCcw className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+          <input
+            type="range"
+            data-testid="key-corner-radius-slider"
+            min={0}
+            max={24}
+            step={1}
+            value={cornerRadius}
+            onChange={(e) => onChangeCornerRadius(Number(e.target.value))}
+            aria-label="Key Corner Radius"
+            className="w-full accent-teal-600 cursor-pointer"
+          />
+
+          <div
+            data-testid="key-shape-radius-preview"
+            className="rounded-xl bg-slate-900 px-3 py-2.5 flex items-center justify-center gap-2.5"
+          >
+            {(
+              [
+                { id: 'preview-ka', label: 'ক', role: 'char' as const, widthClass: 'w-11' },
+                { id: 'preview-a', label: 'A', role: 'char' as const, widthClass: 'w-11' },
+                { id: 'preview-space', label: 'Space', role: 'space' as const, widthClass: 'w-28' },
+              ] as const
+            ).map((sample) => {
+              const sampleKey = {
+                id: sample.id,
+                label: sample.label,
+                singlePress: sample.label,
+                doublePress: '',
+                triplePress: '',
+                shiftOutput: sample.label,
+                longPressAction: 'None' as const,
+                role: sample.role,
+              };
+              const patch = getKeyShapeStylePatch(
+                currentKeyShape,
+                activeTheme.keyStyle,
+                activeTheme.accentColor,
+                sampleKey,
+                false
+              );
+              return (
+                <div
+                  key={sample.id}
+                  data-testid={`key-shape-preview-tile-${sample.role}`}
+                  className={`relative h-9 ${sample.widthClass} flex items-center justify-center text-xs font-bold select-none overflow-hidden`}
+                  style={{
+                    backgroundColor: activeTheme.keyStyle.backgroundColor,
+                    color: activeTheme.keyStyle.textColor,
+                    backgroundImage: patch.backgroundOverlay,
+                    backgroundSize: patch.backgroundSizeExtra,
+                    border: activeTheme.keyStyle.borderWidth
+                      ? `${activeTheme.keyStyle.borderWidth}px solid ${
+                          activeTheme.keyStyle.borderColor || 'rgba(255,255,255,0.28)'
+                        }`
+                      : patch.borderOverride,
+                    boxShadow: patch.boxShadowExtra,
+                    borderRadius: patch.borderRadius,
+                    ...(patch.clipPath ? { clipPath: patch.clipPath, border: 'none' } : {}),
+                  }}
+                >
+                  {patch.polygonOutlinePoints && (
+                    <svg
+                      viewBox="0 0 100 100"
+                      preserveAspectRatio="none"
+                      className="absolute inset-0 w-full h-full pointer-events-none z-[1]"
+                      aria-hidden="true"
+                    >
+                      <polygon
+                        points={patch.polygonOutlinePoints}
+                        fill="none"
+                        stroke={patch.polygonOutlineStroke || 'rgba(148,163,184,0.75)'}
+                        strokeWidth={Math.max(1.2, activeTheme.keyStyle.borderWidth || 1.4)}
+                        vectorEffect="non-scaling-stroke"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  )}
+                  <span className="relative z-10">{sample.label}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
         <div
           data-testid="key-shape-picker-grid"
-          className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 max-h-[430px] overflow-y-auto pr-1"
+          className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2"
         >
           {filteredShapeOptions.map((opt) => {
             const active = currentKeyShape === opt.id;
@@ -218,10 +329,10 @@ export const KeyShapeAndPopupSection: React.FC<KeyShapeAndPopupSectionProps> = (
                 key={opt.id}
                 type="button"
                 onClick={() => onSelectKeyShape(opt.id, opt.recommendedRadius)}
-                className={`relative rounded-xl p-1.5 transition-all text-left flex flex-col items-center ${
+                className={`talgol-perf-card relative rounded-xl p-1.5 transition-colors text-left flex flex-col items-center ${
                   active
                     ? 'border-2 border-emerald-600 bg-emerald-50/70 shadow-xs'
-                    : 'border border-slate-200 bg-white/80 hover:border-emerald-300'
+                    : 'border border-slate-200 bg-white/95 hover:border-emerald-300'
                 }`}
               >
                 <span
@@ -233,8 +344,8 @@ export const KeyShapeAndPopupSection: React.FC<KeyShapeAndPopupSectionProps> = (
                 >
                   {opt.dimension.toUpperCase()}
                 </span>
-                <KeyShapeThumbnailSvg shape={opt.id} selected={active} heightClass="h-20" />
-                <div className="mt-1.5 flex items-center justify-center gap-1 w-full px-0.5">
+                <KeyShapeThumbnailSvg shape={opt.id} selected={active} heightClass="h-16" />
+                <div className="mt-1 flex items-center justify-center gap-1 w-full px-0.5">
                   {active && (
                     <span className="w-3.5 h-3.5 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0">
                       <Check className="w-2.5 h-2.5 stroke-[3]" />
@@ -251,36 +362,6 @@ export const KeyShapeAndPopupSection: React.FC<KeyShapeAndPopupSectionProps> = (
               </button>
             );
           })}
-        </div>
-
-        {/* Key Corner Radius Slider directly below Key Shapes */}
-        <div className="pt-4 border-t border-slate-100 space-y-2.5">
-          <div className="flex items-start justify-between gap-3">
-            <h4 className="text-sm font-bold text-slate-900">কী কর্নার রেডিয়াস</h4>
-            <div className="flex items-center gap-2 shrink-0">
-              <span className="text-sm font-bold font-mono-tabular text-teal-600">
-                {cornerRadius} dp
-              </span>
-              <button
-                type="button"
-                onClick={() => onChangeCornerRadius(10)}
-                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800"
-                title="Reset corner radius to 10 dp"
-              >
-                <RotateCcw className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-          <input
-            type="range"
-            min={0}
-            max={24}
-            step={1}
-            value={cornerRadius}
-            onChange={(e) => onChangeCornerRadius(Number(e.target.value))}
-            aria-label="Key Corner Radius"
-            className="w-full accent-teal-600 cursor-pointer"
-          />
         </div>
       </div>
       )}

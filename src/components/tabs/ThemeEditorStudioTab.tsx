@@ -98,10 +98,10 @@ const QUICK_SWATCHES = [
 ];
 
 const GLASS_CARD =
-  'rounded-2xl bg-white/80 backdrop-blur-xl border border-white/95 shadow-[0_6px_22px_rgba(15,23,42,0.08),inset_0_1px_1px_rgba(255,255,255,0.98)]';
+  'rounded-2xl bg-white/95 border border-white/95 shadow-[0_6px_22px_rgba(15,23,42,0.08),inset_0_1px_1px_rgba(255,255,255,0.98)]';
 
 const GLASS_SUBCARD =
-  'rounded-xl bg-white/70 backdrop-blur-md border border-teal-200/75 shadow-[0_3px_12px_rgba(15,23,42,0.04),inset_0_1px_1px_rgba(255,255,255,0.9)]';
+  'rounded-xl bg-white/92 border border-teal-200/75 shadow-[0_3px_12px_rgba(15,23,42,0.04),inset_0_1px_1px_rgba(255,255,255,0.9)]';
 
 const STUDIO_INPUT_BASE =
   'w-full min-h-[40px] rounded-2xl border-2 bg-white/95 px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-900 shadow-sm focus:outline-none focus:ring-2 transition-colors';
@@ -1081,7 +1081,7 @@ export const ThemeEditorStudioTab: React.FC<ThemeEditorStudioTabProps> = ({
       {/* Status Toast */}
       {banner && (
         <div
-          className={`rounded-2xl px-3.5 py-2 text-xs sm:text-sm font-semibold flex items-center justify-between gap-2 border backdrop-blur-md shadow-sm ${
+          className={`rounded-2xl px-3.5 py-2 text-xs sm:text-sm font-semibold flex items-center justify-between gap-2 border shadow-sm ${
             banner.type === 'ok'
               ? 'bg-emerald-50/95 border-emerald-300 text-emerald-900'
               : 'bg-rose-50/95 border-rose-300 text-rose-900'

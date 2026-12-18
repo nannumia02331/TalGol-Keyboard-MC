@@ -248,7 +248,13 @@ export const SuggestionBarOrderAndEmojiSection: React.FC<
     const preventTouchMove = (ev: TouchEvent) => {
       if (ev.cancelable) ev.preventDefault();
     };
+    const onBlurUnlock = () => {
+      activeDragIdxRef.current = null;
+      setDraggedIdx(null);
+      unlockPageScroll();
+    };
     window.addEventListener('touchmove', preventTouchMove, { passive: false });
+    window.addEventListener('blur', onBlurUnlock);
 
     scrollLockCleanupRef.current = () => {
       docEl.style.overflow = prevHtmlOverflow;
@@ -256,6 +262,7 @@ export const SuggestionBarOrderAndEmojiSection: React.FC<
       body.style.overflow = prevBodyOverflow;
       body.style.touchAction = prevBodyTouchAction;
       window.removeEventListener('touchmove', preventTouchMove);
+      window.removeEventListener('blur', onBlurUnlock);
       scrollLockCleanupRef.current = null;
     };
   };
@@ -373,35 +380,6 @@ export const SuggestionBarOrderAndEmojiSection: React.FC<
     window.addEventListener('pointercancel', finishDrag);
   };
 
-  const handleDragStart = (idx: number) => {
-    lockPageScroll();
-    setDraggedIdx(idx);
-  };
-
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-  };
-
-  const handleDrop = (targetIdx: number) => {
-    if (draggedIdx === null || draggedIdx === targetIdx) {
-      setDraggedIdx(null);
-      unlockPageScroll();
-      return;
-    }
-    const next = reorderSuggestionToolIds(currentOrder, draggedIdx, targetIdx);
-    setDraggedIdx(null);
-    unlockPageScroll();
-    onUpdateState((prev) => ({
-      ...prev,
-      settings: { ...prev.settings, suggestionToolOrder: next },
-    }));
-  };
-
-  const handleDragEnd = () => {
-    setDraggedIdx(null);
-    unlockPageScroll();
-  };
-
   const resetOrder = () => {
     onUpdateState((prev) => ({
       ...prev,
@@ -500,7 +478,7 @@ export const SuggestionBarOrderAndEmojiSection: React.FC<
   return (
     <>
       {/* 1. Suggestion Bar Icon Ordering */}
-      <div className="bg-cyan-50/45 border border-cyan-200 rounded-2xl shadow-xs overflow-hidden transition-all">
+      <div className="bg-cyan-50/45 border border-cyan-200 rounded-2xl shadow-xs overflow-hidden transition-colors">
         <button
           type="button"
           onClick={() => setOrderOpen((v) => !v)}
@@ -567,11 +545,6 @@ export const SuggestionBarOrderAndEmojiSection: React.FC<
                     ref={(el) => {
                       rowRefs.current[idx] = el;
                     }}
-                    draggable
-                    onDragStart={() => handleDragStart(idx)}
-                    onDragOver={handleDragOver}
-                    onDrop={() => handleDrop(idx)}
-                    onDragEnd={handleDragEnd}
                     onClick={() => {
                       if (justDraggedRef.current) return;
                       setSelectedForSwipeId((cur) => (cur === toolId ? null : toolId));
@@ -582,7 +555,9 @@ export const SuggestionBarOrderAndEmojiSection: React.FC<
                       }
                     }}
                     style={isSelectedForSwipe || isDraggingThis ? { touchAction: 'none' } : undefined}
-                    className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border transition-all ${
+                    className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border transition-colors ${
+                      isSelectedForSwipe || isDraggingThis ? '' : 'touch-pan-y'
+                    } ${
                       isVisible
                         ? 'border-slate-200 bg-white shadow-xs'
                         : 'border-slate-200/60 bg-slate-100/70 opacity-60'
@@ -843,7 +818,7 @@ export const SuggestionBarOrderAndEmojiSection: React.FC<
       </div>
 
       {/* 2. Emoji Font Selector & Custom Font Importer */}
-      <div className="bg-fuchsia-50/45 border border-fuchsia-200 rounded-2xl shadow-xs overflow-hidden transition-all">
+      <div className="bg-fuchsia-50/45 border border-fuchsia-200 rounded-2xl shadow-xs overflow-hidden transition-colors">
         <button
           type="button"
           onClick={() => setEmojiFontOpen((v) => !v)}

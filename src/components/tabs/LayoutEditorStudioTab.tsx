@@ -122,10 +122,10 @@ const SCALE_OPTIONS: Array<{ id: KeyImageScaleType; label: string }> = [
 ];
 
 const GLASS_CARD =
-  'rounded-2xl bg-white/78 backdrop-blur-xl border border-white/95 shadow-[0_6px_22px_rgba(30,41,59,0.08),inset_0_1px_1px_rgba(255,255,255,0.98)]';
+  'rounded-2xl bg-white/95 border border-white/95 shadow-[0_6px_22px_rgba(30,41,59,0.08),inset_0_1px_1px_rgba(255,255,255,0.98)]';
 
 const GLASS_SUBCARD =
-  'rounded-xl bg-white/65 backdrop-blur-md border border-sky-200/75 shadow-[0_3px_12px_rgba(15,23,42,0.04),inset_0_1px_1px_rgba(255,255,255,0.9)]';
+  'rounded-xl bg-white/92 border border-sky-200/75 shadow-[0_3px_12px_rgba(15,23,42,0.04),inset_0_1px_1px_rgba(255,255,255,0.9)]';
 
 const STUDIO_INPUT_BASE =
   'w-full min-h-[40px] rounded-2xl border-2 bg-white/95 px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-900 shadow-sm focus:outline-none focus:ring-2 transition-colors';
@@ -1198,13 +1198,32 @@ export const LayoutEditorStudioTab: React.FC<LayoutEditorStudioTabProps> = ({
   ) => {
     const startX = e.clientX;
     const startY = e.clientY;
+    const downTime = Date.now();
+    const isTouch = e.pointerType === 'touch';
     const width = e.currentTarget.getBoundingClientRect().width;
     let dragging = false;
+    let abortedForScroll = false;
+
+    const cleanupListeners = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
 
     const onMove = (ev: PointerEvent) => {
-      if (!dragging && (Math.abs(ev.clientX - startX) > 7 || Math.abs(ev.clientY - startY) > 7)) {
-        dragging = true;
-        suppressNextClickRef.current = true;
+      if (abortedForScroll) return;
+      const dx = ev.clientX - startX;
+      const dy = ev.clientY - startY;
+      if (!dragging) {
+        if (isTouch && Date.now() - downTime < 220 && Math.abs(dy) > 8 && Math.abs(dy) >= Math.abs(dx)) {
+          abortedForScroll = true;
+          cleanupListeners();
+          return;
+        }
+        if (Math.abs(dx) > 7 || Math.abs(dy) > 7) {
+          dragging = true;
+          suppressNextClickRef.current = true;
+        }
       }
       if (!dragging) return;
       setDragState({
@@ -1219,9 +1238,7 @@ export const LayoutEditorStudioTab: React.FC<LayoutEditorStudioTabProps> = ({
     };
 
     const onUp = (ev: PointerEvent) => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
+      cleanupListeners();
 
       if (dragging) {
         const dest = computeDropTarget(ev.clientX, ev.clientY);
@@ -1516,10 +1533,10 @@ export const LayoutEditorStudioTab: React.FC<LayoutEditorStudioTabProps> = ({
       {/* Status Notice Toast */}
       {notice && (
         <div
-          className={`rounded-2xl px-4 py-3 text-xs sm:text-sm font-semibold flex items-center justify-between gap-2 border backdrop-blur-md shadow-sm ${
+          className={`rounded-2xl px-4 py-3 text-xs sm:text-sm font-semibold flex items-center justify-between gap-2 border shadow-sm ${
             notice.type === 'ok'
-              ? 'bg-emerald-50/90 border-emerald-300 text-emerald-900'
-              : 'bg-rose-50/90 border-rose-300 text-rose-900'
+              ? 'bg-emerald-50/95 border-emerald-300 text-emerald-900'
+              : 'bg-rose-50/95 border-rose-300 text-rose-900'
           }`}
         >
           <span>{notice.text}</span>
@@ -2265,7 +2282,9 @@ export const LayoutEditorStudioTab: React.FC<LayoutEditorStudioTabProps> = ({
           />
           <div
             ref={matrixRef}
-            className="relative z-10 p-2 sm:p-3 space-y-1.5 select-none touch-none"
+            className={`relative z-10 p-2 sm:p-3 space-y-1.5 select-none ${
+              dragState ? 'touch-none' : 'touch-pan-y'
+            }`}
             style={{
               paddingLeft: `${state.size.borderKeyGapLeftPx ?? 4}px`,
               paddingRight: `${state.size.borderKeyGapRightPx ?? 4}px`,
@@ -4622,7 +4641,7 @@ export const LayoutEditorStudioTab: React.FC<LayoutEditorStudioTabProps> = ({
           <div className="fixed bottom-20 lg:bottom-4 left-3 right-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 lg:left-6 lg:translate-x-0 z-30 pointer-events-none flex justify-center lg:justify-start">
             <div
               data-testid="floating-key-bar"
-              className="pointer-events-auto inline-flex items-center gap-1.5 px-2 py-1 rounded-xl bg-white/95 backdrop-blur-xl border-2 border-indigo-300/90 shadow-[0_8px_22px_rgba(30,41,59,0.18)]"
+              className="pointer-events-auto inline-flex items-center gap-1.5 px-2 py-1 rounded-xl bg-white/98 border-2 border-indigo-300/90 shadow-[0_8px_22px_rgba(30,41,59,0.18)]"
             >
               <button
                 type="button"

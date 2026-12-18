@@ -1292,7 +1292,6 @@ export const ThemeGeneratorTab: React.FC<ThemeGeneratorTabProps> = ({
                       fontSize: `${isSpace ? Math.max(12, effectiveKeyFontPx - 1) : effectiveKeyFontPx}px`,
                       fontWeight: mergedStyle.fontWeight ?? 700,
                       borderRadius: shapePatch.borderRadius,
-                      clipPath: shapePatch.clipPath,
                       border:
                         shapePatch.borderOverride ||
                         `${mergedStyle.borderWidth ?? 1}px solid ${
@@ -1304,6 +1303,9 @@ export const ThemeGeneratorTab: React.FC<ThemeGeneratorTabProps> = ({
                           ? `0 1px ${keyTextShadowRadius}px ${keyTextShadowColor}`
                           : undefined,
                       ...customCssObj,
+                      ...(shapePatch.clipPath
+                        ? { clipPath: shapePatch.clipPath, border: 'none' }
+                        : {}),
                     }}
                     className={`relative flex items-center justify-center px-0.5 leading-none transition-transform overflow-visible select-none ${
                       isPressed ? activeAnimOption.cssAnimClass : ''
@@ -1313,6 +1315,23 @@ export const ThemeGeneratorTab: React.FC<ThemeGeneratorTabProps> = ({
                         : ''
                     }`}
                   >
+                    {shapePatch.polygonOutlinePoints && (
+                      <svg
+                        viewBox="0 0 100 100"
+                        preserveAspectRatio="none"
+                        className="absolute inset-0 w-full h-full pointer-events-none z-[1]"
+                        aria-hidden="true"
+                      >
+                        <polygon
+                          points={shapePatch.polygonOutlinePoints}
+                          fill="none"
+                          stroke={shapePatch.polygonOutlineStroke || 'rgba(148,163,184,0.7)'}
+                          strokeWidth={Math.max(1.2, mergedStyle.borderWidth || 1.4)}
+                          vectorEffect="non-scaling-stroke"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    )}
                     {perKeyOverride && (
                       <span
                         className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-amber-300 shadow z-20 pointer-events-none"
@@ -1354,7 +1373,7 @@ export const ThemeGeneratorTab: React.FC<ThemeGeneratorTabProps> = ({
       {/* Copied Theme Studio Control Bar (without "Theme Editor Studio" title) */}
       <div
         data-testid="theme-generator-studio-controls"
-        className="mx-2.5 sm:mx-4 mt-3 rounded-2xl bg-gradient-to-r from-teal-50/95 via-cyan-50/85 to-indigo-50/90 backdrop-blur-xl border border-teal-200 shadow-[0_6px_22px_rgba(15,23,42,0.18),inset_0_1px_1px_rgba(255,255,255,0.98)] p-2.5 sm:p-3 space-y-2.5 text-slate-900"
+        className="mx-2.5 sm:mx-4 mt-3 rounded-2xl bg-gradient-to-r from-teal-50/98 via-cyan-50/95 to-indigo-50/95 border border-teal-200 shadow-[0_6px_22px_rgba(15,23,42,0.18),inset_0_1px_1px_rgba(255,255,255,0.98)] p-2.5 sm:p-3 space-y-2.5 text-slate-900"
       >
         <input
           ref={importThemeInputRef}
@@ -1365,7 +1384,7 @@ export const ThemeGeneratorTab: React.FC<ThemeGeneratorTabProps> = ({
         />
 
         {/* Layout Selection for Per-Layout Theme Editing */}
-        <div className="rounded-xl bg-white/75 backdrop-blur-md border border-teal-200/75 shadow-[0_3px_12px_rgba(15,23,42,0.04),inset_0_1px_1px_rgba(255,255,255,0.9)] p-2.5">
+        <div className="rounded-xl bg-white/95 border border-teal-200/75 shadow-[0_3px_12px_rgba(15,23,42,0.04),inset_0_1px_1px_rgba(255,255,255,0.9)] p-2.5">
           <label className="block">
             <div className="flex items-center justify-between gap-2 mb-1">
               <span className="text-[11px] font-bold text-slate-800">
@@ -1399,7 +1418,7 @@ export const ThemeGeneratorTab: React.FC<ThemeGeneratorTabProps> = ({
         </div>
 
         {/* Active / Imported Theme Header + Interactive Theme Selector + Backup, Import, Edit, Save, Save As, Apply, Reset Buttons */}
-        <div className="rounded-xl bg-gradient-to-r from-white/85 via-indigo-50/75 to-teal-50/75 backdrop-blur-md border border-indigo-200/80 shadow-[0_3px_12px_rgba(15,23,42,0.04),inset_0_1px_1px_rgba(255,255,255,0.9)] p-2.5 space-y-2">
+        <div className="rounded-xl bg-gradient-to-r from-white/95 via-indigo-50/90 to-teal-50/90 border border-indigo-200/80 shadow-[0_3px_12px_rgba(15,23,42,0.04),inset_0_1px_1px_rgba(255,255,255,0.9)] p-2.5 space-y-2">
           <div className="space-y-2">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5 mb-1">

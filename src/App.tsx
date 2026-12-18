@@ -76,9 +76,21 @@ export default function App() {
   );
   const [selectedKeyForSizing, setSelectedKeyForSizing] = useState<string | null>(null);
   const [mobileShowPreview, setMobileShowPreview] = useState(false);
+  const [isDesktopLg, setIsDesktopLg] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)').matches : true
+  );
   const savedScrollYRef = useRef(0);
   const savedScrollTabRef = useRef<HomeTab>('home');
   const prevMobileShowPreviewRef = useRef(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(min-width: 1024px)');
+    setIsDesktopLg(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => setIsDesktopLg(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   useLayoutEffect(() => {
     const wasPreview = prevMobileShowPreviewRef.current;
@@ -298,7 +310,7 @@ export default function App() {
           onClick={() => setActiveTab('home')}
           className="inline-flex items-center gap-2 text-base sm:text-lg font-extrabold tracking-tight whitespace-nowrap shrink-0"
         >
-          <span className="w-8 h-8 rounded-xl bg-white/20 border border-white/40 flex items-center justify-center shadow-xs backdrop-blur-sm">
+          <span className="w-8 h-8 rounded-xl bg-white/20 border border-white/40 flex items-center justify-center shadow-xs">
             <Keyboard className="w-4 h-4 text-yellow-300" />
           </span>
           <span className="text-white">TalGol</span>
@@ -313,7 +325,7 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className={`whitespace-nowrap shrink-0 px-2 py-0.5 rounded-xl transition-all ${
+                className={`whitespace-nowrap shrink-0 px-2 py-0.5 rounded-xl transition-colors ${
                   active
                     ? 'bg-white text-indigo-700 font-bold shadow-[0_3px_10px_rgba(30,58,138,0.28)]'
                     : 'text-sky-100/95 hover:text-white hover:bg-white/15'
@@ -392,10 +404,10 @@ export default function App() {
                     key={item.id}
                     type="button"
                     onClick={() => setActiveTab(item.id)}
-                    className={`px-2 py-0.5 rounded-xl text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
+                    className={`px-2 py-0.5 rounded-xl text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
                       active
                         ? 'bg-gradient-to-r from-blue-600 via-indigo-600 to-violet-600 text-white shadow-[0_4px_12px_rgba(79,70,229,0.34)] border border-indigo-300/60'
-                        : 'bg-white/85 text-indigo-950 hover:bg-white border border-indigo-200/60 shadow-xs'
+                        : 'bg-white/95 text-indigo-950 hover:bg-white border border-indigo-200/60 shadow-xs'
                     }`}
                   >
                     <Icon className={`w-3.5 h-3.5 ${active ? 'text-yellow-300' : 'text-indigo-600'}`} />
@@ -486,28 +498,30 @@ export default function App() {
             )}
           </div>
 
-          {/* Live Keyboard & Suggestion Bar Column */}
-          <div className={`lg:col-span-5 lg:sticky lg:top-16 self-start ${mobileShowPreview ? 'block' : 'hidden lg:block'}`}>
-            <LiveKeyboardEmulator
-              state={state}
-              activePreviewLayoutId={activePreviewLayoutId}
-              onChangeActivePreviewLayout={setActivePreviewLayoutId}
-              onNavigateTab={(tab) => {
-                setActiveTab(tab);
-                setMobileShowPreview(false);
-              }}
-              onUpdateState={setState}
-              selectedKeyForSizing={
-                activeTab === 'size' || activeTab === 'layout_studio' ? selectedKeyForSizing : null
-              }
-              onSelectKeyForSizing={(id) => setSelectedKeyForSizing(id)}
-            />
-          </div>
+          {/* Live Keyboard & Suggestion Bar Column (only mount on desktop lg or when mobile preview is open) */}
+          {(isDesktopLg || mobileShowPreview) && (
+            <div className={`lg:col-span-5 lg:sticky lg:top-16 self-start ${mobileShowPreview ? 'block' : 'hidden lg:block'}`}>
+              <LiveKeyboardEmulator
+                state={state}
+                activePreviewLayoutId={activePreviewLayoutId}
+                onChangeActivePreviewLayout={setActivePreviewLayoutId}
+                onNavigateTab={(tab) => {
+                  setActiveTab(tab);
+                  setMobileShowPreview(false);
+                }}
+                onUpdateState={setState}
+                selectedKeyForSizing={
+                  activeTab === 'size' || activeTab === 'layout_studio' ? selectedKeyForSizing : null
+                }
+                onSelectKeyForSizing={(id) => setSelectedKeyForSizing(id)}
+              />
+            </div>
+          )}
         </div>
       </main>
 
-      {/* Mobile Bottom Thumb Navigation Bar (Frosted Lavender-Glow Reference Style) */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 rounded-t-[22px] bg-gradient-to-b from-white/95 to-indigo-50/95 backdrop-blur-xl border-t border-indigo-200/85 shadow-[0_-8px_26px_rgba(59,130,246,0.14)] flex items-center overflow-x-auto no-scrollbar gap-1.5 px-2.5 h-16">
+      {/* Mobile Bottom Thumb Navigation Bar */}
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 rounded-t-[22px] bg-gradient-to-b from-white/98 to-indigo-50/98 border-t border-indigo-200/85 shadow-[0_-8px_26px_rgba(59,130,246,0.14)] flex items-center overflow-x-auto no-scrollbar gap-1.5 px-2.5 h-16">
         {navItems.map((item) => {
           const Icon = item.icon;
           const active = activeTab === item.id && !mobileShowPreview;
@@ -519,7 +533,7 @@ export default function App() {
                 setActiveTab(item.id);
                 setMobileShowPreview(false);
               }}
-              className={`shrink-0 min-w-[78px] px-2.5 py-1 flex flex-col items-center justify-center min-h-[48px] rounded-2xl transition-all ${
+              className={`shrink-0 min-w-[78px] px-2.5 py-1 flex flex-col items-center justify-center min-h-[48px] rounded-2xl transition-colors ${
                 active
                   ? 'bg-gradient-to-b from-indigo-100 via-violet-100 to-blue-100 text-indigo-700 border border-indigo-200/85 shadow-[inset_0_1px_1px_rgba(255,255,255,0.95),0_3px_10px_rgba(99,102,241,0.18)] font-bold'
                   : 'text-slate-500 hover:text-indigo-800'

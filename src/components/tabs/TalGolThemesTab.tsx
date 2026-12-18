@@ -781,7 +781,7 @@ export const TalGolThemesTab: React.FC<TalGolThemesTabProps> = memo(({
       <div
         key={theme.id}
         onClick={() => selectForPreview(theme)}
-        className={`cursor-pointer bg-gradient-to-br from-white via-slate-50/50 to-indigo-50/30 rounded-3xl border-2 p-5 flex flex-col justify-between gap-4 transition-all shadow-[0_12px_40px_rgba(0,0,0,0.06)] hover:shadow-[0_18px_50px_rgba(0,0,0,0.12)] ${
+        className={`talgol-perf-card cursor-pointer bg-gradient-to-br from-white via-slate-50/50 to-indigo-50/30 rounded-3xl border-2 p-5 flex flex-col justify-between gap-4 transition-[border-color,box-shadow] shadow-[0_12px_40px_rgba(0,0,0,0.06)] hover:shadow-[0_18px_50px_rgba(0,0,0,0.12)] ${
           isActive
             ? 'border-teal-500 ring-4 ring-teal-500/25 bg-teal-50/20'
             : isPreviewSelected

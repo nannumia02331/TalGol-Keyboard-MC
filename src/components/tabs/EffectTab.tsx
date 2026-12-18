@@ -296,7 +296,7 @@ export const EffectTab: React.FC<EffectTabProps> = memo(({
   return (
     <div className="space-y-4 pb-12">
       {/* 0. Suggestion Bar Style & 36 Themes Accordion */}
-      <div className="bg-teal-50/45 border border-teal-200 rounded-2xl shadow-xs overflow-hidden transition-all">
+      <div className="bg-teal-50/45 border border-teal-200 rounded-2xl shadow-xs overflow-hidden transition-colors">
         <button
           type="button"
           onClick={() => toggleSection('sug_bar')}
@@ -334,7 +334,7 @@ export const EffectTab: React.FC<EffectTabProps> = memo(({
       </div>
 
       {/* 1. Key Press Animations Accordion */}
-      <div className="bg-sky-50/45 border border-sky-200 rounded-2xl shadow-xs overflow-hidden transition-all">
+      <div className="bg-sky-50/45 border border-sky-200 rounded-2xl shadow-xs overflow-hidden transition-colors">
         <button
           type="button"
           onClick={() => toggleSection('press_anim')}
@@ -1886,7 +1886,7 @@ export const EffectTab: React.FC<EffectTabProps> = memo(({
                 <span>পপ-আপের আকৃতি ও স্টাইল (Popup Showing Shape - ১৭টি আইটেম)</span>
               </label>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 max-h-[300px] overflow-y-auto pr-1">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
                 {POPUP_SHAPE_OPTIONS.map((shape) => {
                   const active = (effect.popupShapeStyle ?? 'auto') === shape.id;
                   return (

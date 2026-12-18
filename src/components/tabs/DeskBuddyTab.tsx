@@ -1037,13 +1037,13 @@ export const DeskBuddyTab: React.FC<DeskBuddyTabProps> = memo(({ state, onUpdate
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-[380px] overflow-y-auto pr-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                 {filteredActivities.map((act) => {
                   const isChecked = selectedActivities.includes(act.id);
                   return (
                     <div
                       key={act.id}
-                      className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border transition-all ${
+                      className={`talgol-perf-card flex items-center justify-between gap-2 p-2.5 rounded-xl border transition-colors ${
                         isChecked
                           ? 'border-indigo-400 bg-indigo-50/50 shadow-xs'
                           : 'border-slate-200 bg-white hover:border-slate-300'

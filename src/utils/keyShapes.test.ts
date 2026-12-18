@@ -170,3 +170,40 @@ test('specific 2D and 3D shape properties match visual design specs', () => {
   assert.equal(resolveEffectivePopupShape('auto', 'crown_3d', 'bubble'), 'sparkle_crown');
   assert.equal(resolveEffectivePopupShape('auto', 'droplet_3d', 'bubble'), 'liquid_drop');
 });
+
+test('cornerRadius 0..24 visibly updates every key shape including pills and polygon shapes', () => {
+  for (const meta of KEY_SHAPE_OPTIONS) {
+    assert.ok(
+      meta.recommendedRadius >= 0 && meta.recommendedRadius <= 24,
+      `recommendedRadius for ${meta.id} should be within slider bounds 0..24 (got ${meta.recommendedRadius})`
+    );
+    const p0 = getKeyShapeStylePatch(meta.id, { ...baseKeyStyle, cornerRadius: 0 }, '#0EA5E9', charKey, false);
+    const p12 = getKeyShapeStylePatch(meta.id, { ...baseKeyStyle, cornerRadius: 12 }, '#0EA5E9', charKey, false);
+    const p24 = getKeyShapeStylePatch(meta.id, { ...baseKeyStyle, cornerRadius: 24 }, '#0EA5E9', charKey, false);
+
+    assert.notEqual(
+      p0.borderRadius,
+      p12.borderRadius,
+      `${meta.id} borderRadius should change between 0 and 12`
+    );
+    assert.notEqual(
+      p12.borderRadius,
+      p24.borderRadius,
+      `${meta.id} borderRadius should change between 12 and 24`
+    );
+
+    if (p0.clipPath) {
+      assert.notEqual(
+        p0.clipPath,
+        p12.clipPath,
+        `${meta.id} clipPath should round vertices between 0 and 12`
+      );
+      assert.notEqual(
+        p12.clipPath,
+        p24.clipPath,
+        `${meta.id} clipPath should round vertices further between 12 and 24`
+      );
+    }
+  }
+});
+
