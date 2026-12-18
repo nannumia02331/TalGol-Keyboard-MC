@@ -603,6 +603,7 @@ interface KeyIconRendererProps {
   iconName?: string;
   iconData?: string;
   iconScale?: KeyImageScaleType;
+  iconSizeScale?: number;
   iconOffsetX?: number;
   iconOffsetY?: number;
   iconAlpha?: number;
@@ -637,6 +638,7 @@ export const KeyIconRenderer: React.FC<KeyIconRendererProps> = ({
   iconName,
   iconData,
   iconScale = 'fit_center',
+  iconSizeScale = 1,
   iconOffsetX = 0,
   iconOffsetY = 0,
   iconAlpha = 1,
@@ -647,17 +649,23 @@ export const KeyIconRenderer: React.FC<KeyIconRendererProps> = ({
   const isFullCover = iconScale === 'full_cover';
   const effectiveClassName = isFullCover ? 'w-full h-full' : className;
   const clampedAlpha = Math.max(0.05, Math.min(1, iconAlpha ?? 1));
+  const clampedSizeScale = Math.max(0.4, Math.min(2.5, iconSizeScale ?? 1));
+  const sizeScaleTransform =
+    Math.abs(clampedSizeScale - 1) > 0.001 ? `scale(${clampedSizeScale})` : undefined;
   const scaleWrap = getScaleWrapperStyle(iconScale);
   const offsetTransform =
     iconOffsetX || iconOffsetY
       ? `translate(${iconOffsetX}px, ${iconOffsetY}px)`
       : undefined;
-  const combinedTransform = [offsetTransform, scaleWrap.transform]
+  const combinedTransform = [offsetTransform, sizeScaleTransform, scaleWrap.transform]
+    .filter(Boolean)
+    .join(' ') || undefined;
+  const fullCoverOrSkippedTransform = [offsetTransform, sizeScaleTransform]
     .filter(Boolean)
     .join(' ') || undefined;
 
   const wrapWithPositionAndAlpha = (node: React.ReactNode, skipScale = false) => {
-    const transform = skipScale || isFullCover ? offsetTransform : combinedTransform;
+    const transform = skipScale || isFullCover ? fullCoverOrSkippedTransform : combinedTransform;
     if (!transform && clampedAlpha === 1 && !isFullCover) return node;
     return (
       <span

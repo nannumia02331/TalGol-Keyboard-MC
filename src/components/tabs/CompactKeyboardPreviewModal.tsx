@@ -469,6 +469,7 @@ export const CompactKeyboardPreviewModal: React.FC<CompactKeyboardPreviewModalPr
                                           iconName={key.iconName}
                                           iconData={key.iconData}
                                           iconScale={key.iconScale}
+                                          iconSizeScale={key.iconSizeScale}
                                           iconOffsetX={key.iconOffsetX}
                                           iconOffsetY={key.iconOffsetY}
                                           iconAlpha={key.iconAlpha}
@@ -485,6 +486,7 @@ export const CompactKeyboardPreviewModal: React.FC<CompactKeyboardPreviewModalPr
                                           iconName={key.iconName}
                                           iconData={key.iconData}
                                           iconScale={key.iconScale}
+                                          iconSizeScale={key.iconSizeScale}
                                           iconOffsetX={key.iconOffsetX}
                                           iconOffsetY={key.iconOffsetY}
                                           iconAlpha={key.iconAlpha}

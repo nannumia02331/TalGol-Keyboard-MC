@@ -1,7 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  ArrowDown,
-  ArrowUp,
   Calculator,
   Check,
   ChevronDown,
@@ -224,7 +222,7 @@ export const SuggestionBarOrderAndEmojiSection: React.FC<
   // Custom tool addition modal state
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [selectedPresetId, setSelectedPresetId] = useState<string>(
-    STUDIO_FUNCTION_KEYS[0]?.id || 'undo'
+    STUDIO_FUNCTION_KEYS.find((p) => p.id === 'undo')?.id || 'undo'
   );
   const [selectedIconId, setSelectedIconId] = useState<string>('undo');
   const [fnSearchQuery, setFnSearchQuery] = useState('');
@@ -307,16 +305,6 @@ export const SuggestionBarOrderAndEmojiSection: React.FC<
       badge: 'bg-slate-100 text-slate-700',
       isCustom: false,
     };
-  };
-
-  const moveTool = (idx: number, delta: -1 | 1) => {
-    const targetIdx = idx + delta;
-    if (targetIdx < 0 || targetIdx >= currentOrder.length) return;
-    const next = reorderSuggestionToolIds(currentOrder, idx, targetIdx);
-    onUpdateState((prev) => ({
-      ...prev,
-      settings: { ...prev.settings, suggestionToolOrder: next },
-    }));
   };
 
   const startPointerDrag = (e: React.PointerEvent, idx: number, toolId: SuggestionToolId) => {
@@ -432,6 +420,7 @@ export const SuggestionBarOrderAndEmojiSection: React.FC<
   };
 
   const filteredPresets = STUDIO_FUNCTION_KEYS.filter((p) => {
+    if (p.id === 'none') return false;
     if (!fnSearchQuery.trim()) return true;
     const q = fnSearchQuery.toLowerCase();
     return (
@@ -614,27 +603,6 @@ export const SuggestionBarOrderAndEmojiSection: React.FC<
                       onPointerDown={(e) => e.stopPropagation()}
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <button
-                        type="button"
-                        disabled={idx === 0}
-                        onClick={() => moveTool(idx, -1)}
-                        className="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 disabled:opacity-30 flex items-center justify-center text-slate-700"
-                        title="Move earlier"
-                        aria-label={`Move ${meta.label} earlier`}
-                      >
-                        <ArrowUp className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={idx === currentOrder.length - 1}
-                        onClick={() => moveTool(idx, 1)}
-                        className="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 disabled:opacity-30 flex items-center justify-center text-slate-700"
-                        title="Move later"
-                        aria-label={`Move ${meta.label} later`}
-                      >
-                        <ArrowDown className="w-3.5 h-3.5" />
-                      </button>
-
                       {meta.isCustom && (
                         <button
                           type="button"

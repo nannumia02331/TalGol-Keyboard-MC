@@ -1,65 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  findFunctionKeyPresetById,
   formatLongPressActionLabel,
   getLongPressActionGroup,
   LONG_PRESS_ACTION_META,
   STUDIO_FUNCTION_KEYS,
 } from '../data/functionKeyCatalog';
-import { LongPressAction } from '../types/keyboard';
-
-const ALL_LONG_PRESS_ACTIONS: LongPressAction[] = [
-  'None',
-  'Tab',
-  'Symbol switch',
-  'numpad toggle',
-  'Undo',
-  'Redo',
-  'Cut',
-  'Copy',
-  'Copy all',
-  'Paste',
-  'Select all',
-  'Forward delete',
-  'Delete next word',
-  'Delete prev word',
-  'delete all',
-  'Toggle selection',
-  'Clear',
-  'Left',
-  'Right',
-  'Word left',
-  'Word right',
-  'Up',
-  'Down',
-  'Move HOME',
-  'Move END',
-  'Hide keyboard',
-  'Open Clipboard',
-  'Voice input',
-  'Open emoji',
-  'Open numpad',
-  'Open numpad 2',
-  'Open symbol 1',
-  'Open symbol 2',
-  'Open calculator',
-  'Open phone',
-  'Open text editing',
-  'Open text editing 2',
-  'Open macro',
-  'TOGGLE_FLOATING',
-  'TOGGLE_ONE_HANDED',
-  'TOGGLE_RESIZE',
-  'SWITCH_NEXT_LANG',
-  'Open layout picker',
-  'Open layout switcher',
-  'IME picker',
-  'OPEN_SETTINGS',
-  'Open text shortcuts',
-];
+import { LONG_PRESS_ACTIONS } from '../types/keyboard';
 
 test('every LongPressAction has a concise single-line label and thematic group', () => {
-  for (const action of ALL_LONG_PRESS_ACTIONS) {
+  assert.ok(LONG_PRESS_ACTIONS.includes('Cursor move line start'));
+  assert.ok(LONG_PRESS_ACTIONS.includes('Cursor move line end'));
+  assert.ok(LONG_PRESS_ACTIONS.includes('Cursor move paragraph start'));
+  assert.ok(LONG_PRESS_ACTIONS.includes('Cursor move paragraph end'));
+  assert.ok(LONG_PRESS_ACTIONS.includes('Cursor move document start'));
+  assert.ok(LONG_PRESS_ACTIONS.includes('Cursor move document end'));
+  assert.ok(LONG_PRESS_ACTIONS.includes('Delete line'));
+  assert.ok(LONG_PRESS_ACTIONS.includes('Delete paragraph'));
+  assert.ok(LONG_PRESS_ACTIONS.includes('Cursor move page up'));
+  assert.ok(LONG_PRESS_ACTIONS.includes('Cursor move page down'));
+  assert.ok(LONG_PRESS_ACTIONS.includes('Lang globe'));
+
+  for (const action of LONG_PRESS_ACTIONS) {
     assert.ok(LONG_PRESS_ACTION_META[action], `Missing LONG_PRESS_ACTION_META entry for ${action}`);
     const label = formatLongPressActionLabel(action);
     const group = getLongPressActionGroup(action);
@@ -68,12 +31,26 @@ test('every LongPressAction has a concise single-line label and thematic group',
   }
 });
 
-test('all STUDIO_FUNCTION_KEYS titles stay compact for single-line rendering', () => {
-  assert.ok(STUDIO_FUNCTION_KEYS.length >= 40);
-  for (const fnKey of STUDIO_FUNCTION_KEYS) {
+test('STUDIO_FUNCTION_KEYS mirrors LONG_PRESS_ACTIONS 1-to-1 in titles, categories, and order', () => {
+  assert.equal(STUDIO_FUNCTION_KEYS.length, LONG_PRESS_ACTIONS.length);
+  LONG_PRESS_ACTIONS.forEach((action, idx) => {
+    const fnKey = STUDIO_FUNCTION_KEYS[idx];
+    const meta = LONG_PRESS_ACTION_META[action];
+    assert.equal(fnKey.tapAction, action);
+    assert.equal(fnKey.title, meta.label);
+    assert.equal(fnKey.group, meta.group);
     assert.ok(
-      fnKey.title.length > 0 && fnKey.title.length <= 18,
+      fnKey.title.length > 0 && fnKey.title.length <= 16,
       `Function key title too long: ${fnKey.title}`
     );
-  }
+  });
+});
+
+test('findFunctionKeyPresetById resolves both studio actions and legacy core keys', () => {
+  assert.equal(findFunctionKeyPresetById('cursor_line_start')?.title, 'Line Start');
+  assert.equal(findFunctionKeyPresetById('lang_globe')?.title, 'Lang Globe');
+  assert.equal(findFunctionKeyPresetById('enter')?.title, 'Enter');
+  assert.equal(findFunctionKeyPresetById('backspace')?.title, 'Backspace');
+  assert.equal(findFunctionKeyPresetById('shift')?.title, 'Shift');
+  assert.equal(findFunctionKeyPresetById('space')?.title, 'Spacebar');
 });

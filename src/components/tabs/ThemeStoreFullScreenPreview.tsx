@@ -360,6 +360,7 @@ export const ThemeStoreFullScreenPreview: React.FC<ThemeStoreFullScreenPreviewPr
                                   iconName={key.iconName}
                                   iconData={key.iconData}
                                   iconScale={key.iconScale}
+                                  iconSizeScale={key.iconSizeScale}
                                   iconOffsetX={key.iconOffsetX}
                                   iconOffsetY={key.iconOffsetY}
                                   iconAlpha={key.iconAlpha}
@@ -376,6 +377,7 @@ export const ThemeStoreFullScreenPreview: React.FC<ThemeStoreFullScreenPreviewPr
                                   iconName={key.iconName}
                                   iconData={key.iconData}
                                   iconScale={key.iconScale}
+                                  iconSizeScale={key.iconSizeScale}
                                   iconOffsetX={key.iconOffsetX}
                                   iconOffsetY={key.iconOffsetY}
                                   iconAlpha={key.iconAlpha}

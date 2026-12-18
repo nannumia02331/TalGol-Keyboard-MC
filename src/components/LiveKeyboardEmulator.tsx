@@ -99,6 +99,15 @@ import {
   getEffectiveSuggestionToolOrder,
   isSuggestionToolVisible,
 } from '../utils/suggestionToolLogic';
+import {
+  deleteCurrentLine,
+  deleteCurrentParagraph,
+  moveCursorLineEnd,
+  moveCursorLineStart,
+  moveCursorPage,
+  moveCursorParagraphEnd,
+  moveCursorParagraphStart,
+} from '../utils/textCursorActions';
 import { renderSuggestionCustomToolIcon } from './SuggestionCustomToolIcon';
 import {
   playBuddyCueSound,
@@ -2022,6 +2031,28 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
           }
           break;
         }
+        case 'Delete line': {
+          if (nativeConn?.performEditAction) {
+            nativeConn.performEditAction('Delete line');
+          }
+          const res = deleteCurrentLine(textRef.current, cursorRef.current);
+          if (res.changed) {
+            setSelectionAnchor(null);
+            commitTextChange(res.text, res.cursor);
+          }
+          break;
+        }
+        case 'Delete paragraph': {
+          if (nativeConn?.performEditAction) {
+            nativeConn.performEditAction('Delete paragraph');
+          }
+          const res = deleteCurrentParagraph(textRef.current, cursorRef.current);
+          if (res.changed) {
+            setSelectionAnchor(null);
+            commitTextChange(res.text, res.cursor);
+          }
+          break;
+        }
         case 'Clear':
         case 'delete all':
           if (nativeConn?.performEditAction) {
@@ -2130,6 +2161,40 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
           });
           break;
         }
+        case 'Cursor move line start':
+        case 'Cursor move line end':
+        case 'Cursor move paragraph start':
+        case 'Cursor move paragraph end':
+        case 'Cursor move document start':
+        case 'Cursor move document end':
+        case 'Cursor move page up':
+        case 'Cursor move page down': {
+          if (nativeConn?.performEditAction) {
+            nativeConn.performEditAction(action);
+          }
+          const curText = textRef.current;
+          const curPos = cursorRef.current;
+          let nextPos = curPos;
+          if (action === 'Cursor move line start') nextPos = moveCursorLineStart(curText, curPos);
+          else if (action === 'Cursor move line end') nextPos = moveCursorLineEnd(curText, curPos);
+          else if (action === 'Cursor move paragraph start') nextPos = moveCursorParagraphStart(curText, curPos);
+          else if (action === 'Cursor move paragraph end') nextPos = moveCursorParagraphEnd(curText, curPos);
+          else if (action === 'Cursor move document start') nextPos = 0;
+          else if (action === 'Cursor move document end') nextPos = curText.length;
+          else if (action === 'Cursor move page up') nextPos = moveCursorPage(curText, curPos, 'up');
+          else if (action === 'Cursor move page down') nextPos = moveCursorPage(curText, curPos, 'down');
+          cursorRef.current = nextPos;
+          if (!selectionMode) setSelectionAnchor(null);
+          else if (selectionAnchor === null) setSelectionAnchor(curPos);
+          setCursor(nextPos);
+          requestAnimationFrame(() => {
+            textareaRef.current?.focus({ preventScroll: true });
+            const s = selectionMode && selectionAnchor !== null ? Math.min(selectionAnchor, nextPos) : nextPos;
+            const e = selectionMode && selectionAnchor !== null ? Math.max(selectionAnchor, nextPos) : nextPos;
+            textareaRef.current?.setSelectionRange(s, e);
+          });
+          break;
+        }
         case 'Hide keyboard':
           triggerReactiveTypingBoost(true);
           if (nativeConn?.hideKeyboard) {
@@ -2180,6 +2245,21 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
             setCurrentLayoutId(next.id);
             onChangeActivePreviewLayout?.(next.id);
             showToast(`Switched to ${next.name}`);
+          }
+          break;
+        }
+        case 'Lang globe': {
+          if (activeLayout.category !== 'custom') {
+            switchLayoutByCategory('main');
+          } else {
+            const mainLayouts = state.layouts.filter((l) => l.category === 'custom');
+            if (mainLayouts.length > 0) {
+              const idx = mainLayouts.findIndex((l) => l.id === activeLayout.id);
+              const next = mainLayouts[(idx + 1) % mainLayouts.length];
+              setCurrentLayoutId(next.id);
+              onChangeActivePreviewLayout?.(next.id);
+              showToast(`Switched to ${next.name}`);
+            }
           }
           break;
         }
@@ -7240,6 +7320,7 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                                       iconName={key.iconName}
                                       iconData={key.iconData}
                                       iconScale={key.iconScale}
+                                      iconSizeScale={key.iconSizeScale}
                                       iconOffsetX={key.iconOffsetX}
                                       iconOffsetY={key.iconOffsetY}
                                       iconAlpha={key.iconAlpha}
@@ -7256,6 +7337,7 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                                       iconName={key.iconName}
                                       iconData={key.iconData}
                                       iconScale={key.iconScale}
+                                      iconSizeScale={key.iconSizeScale}
                                       iconOffsetX={key.iconOffsetX}
                                       iconOffsetY={key.iconOffsetY}
                                       iconAlpha={key.iconAlpha}

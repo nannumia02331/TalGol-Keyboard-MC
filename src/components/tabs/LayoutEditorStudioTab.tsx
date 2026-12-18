@@ -30,6 +30,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  findFunctionKeyPresetById,
   formatLongPressActionLabel,
   getLongPressActionGroup,
   inferFunctionKeyPresetId,
@@ -184,42 +185,6 @@ function sanitizeSlug(raw: string, fallback: string): string {
   return cleaned || fallback;
 }
 
-const FN_GROUP_STYLE: Record<
-  StudioFunctionKeyPreset['group'],
-  { pill: string; activeRow: string; row: string; dot: string }
-> = {
-  Core: {
-    pill: 'bg-sky-100 text-sky-900 border-sky-300',
-    activeRow: 'bg-gradient-to-r from-sky-600 to-blue-600 text-white border-sky-700 shadow-sm',
-    row: 'bg-sky-50/70 hover:bg-sky-100/90 text-slate-900 border-sky-200/80',
-    dot: 'bg-sky-500',
-  },
-  Editing: {
-    pill: 'bg-amber-100 text-amber-900 border-amber-300',
-    activeRow: 'bg-gradient-to-r from-amber-500 to-orange-500 text-white border-amber-600 shadow-sm',
-    row: 'bg-amber-50/70 hover:bg-amber-100/90 text-slate-900 border-amber-200/80',
-    dot: 'bg-amber-500',
-  },
-  Navigation: {
-    pill: 'bg-emerald-100 text-emerald-900 border-emerald-300',
-    activeRow: 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white border-emerald-700 shadow-sm',
-    row: 'bg-emerald-50/70 hover:bg-emerald-100/90 text-slate-900 border-emerald-200/80',
-    dot: 'bg-emerald-500',
-  },
-  Tools: {
-    pill: 'bg-violet-100 text-violet-900 border-violet-300',
-    activeRow: 'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white border-violet-700 shadow-sm',
-    row: 'bg-violet-50/70 hover:bg-violet-100/90 text-slate-900 border-violet-200/80',
-    dot: 'bg-violet-500',
-  },
-  Window: {
-    pill: 'bg-indigo-100 text-indigo-900 border-indigo-300',
-    activeRow: 'bg-gradient-to-r from-indigo-600 to-slate-700 text-white border-indigo-700 shadow-sm',
-    row: 'bg-indigo-50/70 hover:bg-indigo-100/90 text-slate-900 border-indigo-200/80',
-    dot: 'bg-indigo-500',
-  },
-};
-
 const LP_GROUP_STYLE: Record<
   LongPressActionGroup,
   { pill: string; activeRow: string; row: string; dot: string }
@@ -261,35 +226,33 @@ const ThematicFunctionKeyPicker: React.FC<{
   onChange: (id: string) => void;
 }> = React.memo(({ value, onChange }) => {
   const [open, setOpen] = useState(false);
-  const selectedPreset = useMemo(
-    () => STUDIO_FUNCTION_KEYS.find((f) => f.id === value) ?? null,
-    [value]
-  );
+  const selectedPreset = useMemo(() => findFunctionKeyPresetById(value), [value]);
+  const activeStyle = selectedPreset
+    ? LP_GROUP_STYLE[selectedPreset.group]
+    : LP_GROUP_STYLE.Basic;
 
   return (
-    <div data-testid="thematic-function-key-picker" className="relative space-y-1.5">
+    <div data-testid="thematic-function-key-picker" className="relative">
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="w-full min-h-[34px] rounded-xl border-2 border-indigo-400/85 bg-gradient-to-r from-white via-indigo-50/80 to-violet-50/80 px-2.5 py-1 text-[11px] font-bold text-slate-900 shadow-xs flex items-center justify-between gap-2 hover:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-400/30 transition-all"
+        className="w-full min-h-[34px] rounded-xl border-2 border-indigo-400/85 bg-gradient-to-r from-white via-indigo-50/80 to-violet-50/80 px-2.5 py-1 text-[11px] font-bold text-slate-900 shadow-xs flex items-center justify-between gap-2 hover:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-400/30 transition-colors"
       >
         <span className="flex items-center gap-1.5 min-w-0 whitespace-nowrap truncate">
           <span
             className={`w-2 h-2 rounded-full shrink-0 ${
-              selectedPreset ? FN_GROUP_STYLE[selectedPreset.group].dot : 'bg-slate-400'
+              selectedPreset ? activeStyle.dot : 'bg-slate-400'
             }`}
           />
-          <span className="truncate">
+          <span className="truncate whitespace-nowrap">
             {selectedPreset ? selectedPreset.title : '— Select Function Key —'}
           </span>
         </span>
         <span className="flex items-center gap-1 shrink-0">
           {selectedPreset && (
             <span
-              className={`px-1.5 py-0.5 rounded-md text-[9px] font-extrabold border whitespace-nowrap ${
-                FN_GROUP_STYLE[selectedPreset.group].pill
-              }`}
+              className={`px-1.5 py-0.5 rounded-md text-[9px] font-extrabold border whitespace-nowrap ${activeStyle.pill}`}
             >
               {selectedPreset.group}
             </span>
@@ -302,52 +265,72 @@ const ThematicFunctionKeyPicker: React.FC<{
         </span>
       </button>
 
-      {open && (
-        <div
-          data-testid="thematic-function-key-list"
-          className="rounded-xl border-2 border-indigo-300/90 bg-gradient-to-br from-white via-sky-50/90 to-violet-50/90 p-2 shadow-lg max-h-56 overflow-y-auto thin-scrollbar space-y-2"
-        >
-          {(['Core', 'Editing', 'Navigation', 'Tools', 'Window'] as const).map((grp) => {
-            const grpStyle = FN_GROUP_STYLE[grp];
-            const items = STUDIO_FUNCTION_KEYS.filter((f) => f.group === grp);
-            return (
-              <div key={grp} className="space-y-1">
-                <div className="flex items-center gap-1.5 px-1">
-                  <span
-                    className={`px-1.5 py-0.5 rounded-md text-[9px] font-extrabold uppercase tracking-wider border whitespace-nowrap ${grpStyle.pill}`}
-                  >
-                    {grp}
-                  </span>
-                  <div className="h-px flex-1 bg-indigo-200/70" />
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1">
-                  {items.map((fn) => {
-                    const isSelected = fn.id === value;
-                    return (
-                      <button
-                        key={fn.id}
-                        type="button"
-                        onClick={() => {
-                          onChange(fn.id);
-                          setOpen(false);
-                        }}
-                        className={`min-h-[28px] px-2 py-1 rounded-lg border text-[11px] font-bold leading-none flex items-center justify-between gap-1 whitespace-nowrap transition-all ${
-                          isSelected ? grpStyle.activeRow : grpStyle.row
-                        }`}
-                      >
-                        <span className="truncate whitespace-nowrap">{fn.title}</span>
-                        <span className="text-[10px] opacity-80 shrink-0 whitespace-nowrap">
-                          {fn.label}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
+      {open && typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[120] bg-slate-900/45 flex items-center justify-center p-3"
+            onClick={() => setOpen(false)}
+          >
+            <div
+              data-testid="thematic-function-key-list"
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-2xl border-2 border-indigo-300/95 bg-gradient-to-br from-white via-sky-50/95 to-violet-50/95 p-3 shadow-2xl max-h-[75vh] overflow-y-auto thin-scrollbar space-y-2.5"
+            >
+              <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-indigo-200/80">
+                <span className="text-xs font-extrabold text-slate-900">
+                  Select Function Key
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  aria-label="Close Function Key picker"
+                  className="w-6 h-6 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-slate-900 flex items-center justify-center"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
               </div>
-            );
-          })}
-        </div>
-      )}
+              {(['Basic', 'Editing', 'Navigation', 'Panels', 'System'] as const).map((grp) => {
+                const grpStyle = LP_GROUP_STYLE[grp];
+                const items = STUDIO_FUNCTION_KEYS.filter((f) => f.group === grp);
+                if (items.length === 0) return null;
+                return (
+                  <div key={grp} className="space-y-1">
+                    <div className="flex items-center gap-1.5 px-1">
+                      <span
+                        className={`px-1.5 py-0.5 rounded-md text-[9px] font-extrabold uppercase tracking-wider border whitespace-nowrap ${grpStyle.pill}`}
+                      >
+                        {grp}
+                      </span>
+                      <div className="h-px flex-1 bg-indigo-200/70" />
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-1">
+                      {items.map((fn) => {
+                        const isSelected = fn.id === value;
+                        return (
+                          <button
+                            key={fn.id}
+                            type="button"
+                            onClick={() => {
+                              onChange(fn.id);
+                              setOpen(false);
+                            }}
+                            className={`min-h-[26px] px-2 py-1 rounded-lg border text-[11px] font-bold leading-none flex items-center justify-between gap-1 whitespace-nowrap transition-colors ${
+                              isSelected ? grpStyle.activeRow : grpStyle.row
+                            }`}
+                          >
+                            <span className="truncate whitespace-nowrap">{fn.title}</span>
+                            {isSelected && <Check className="w-3 h-3 shrink-0" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 });
@@ -1330,9 +1313,7 @@ export const LayoutEditorStudioTab: React.FC<LayoutEditorStudioTabProps> = ({
       }));
       return;
     }
-    const preset: StudioFunctionKeyPreset | undefined = STUDIO_FUNCTION_KEYS.find(
-      (p) => p.id === presetId
-    );
+    const preset: StudioFunctionKeyPreset | null = findFunctionKeyPresetById(presetId);
     if (!preset) return;
     mutateSelectedKey((k) => ({
       ...k,
@@ -1356,7 +1337,7 @@ export const LayoutEditorStudioTab: React.FC<LayoutEditorStudioTabProps> = ({
   ) => {
     const iconName =
       selectedKey?.iconName ||
-      STUDIO_FUNCTION_KEYS.find((f) => f.id === resolvedFuncId)?.iconName ||
+      findFunctionKeyPresetById(resolvedFuncId)?.iconName ||
       'sparkle';
 
     let nextData = customIconData;
@@ -1864,7 +1845,7 @@ export const LayoutEditorStudioTab: React.FC<LayoutEditorStudioTabProps> = ({
 
         <div
           data-testid="top-action-buttons-row"
-          className="grid grid-cols-6 gap-1 sm:gap-1.5"
+          className="flex flex-nowrap items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"
         >
           <button
             type="button"
@@ -1873,43 +1854,43 @@ export const LayoutEditorStudioTab: React.FC<LayoutEditorStudioTabProps> = ({
               setNewCategoryId(activeLayoutTypeOption.id);
               setShowCreateModal(true);
             }}
-            className="min-h-[26px] sm:min-h-[26px] px-0.5 sm:px-2 py-1 rounded-xl font-bold text-[9px] sm:text-xs tracking-tight sm:tracking-normal text-slate-950 flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 bg-amber-400 hover:bg-amber-500 border border-amber-500 active:scale-[0.98] transition-colors whitespace-nowrap leading-none"
+            className="min-h-[30px] px-2.5 py-1 rounded-xl text-slate-950 font-semibold text-xs inline-flex flex-row items-center justify-center gap-1.5 whitespace-nowrap shrink-0 leading-none shadow-[0_4px_12px_rgba(217,119,6,0.26),inset_0_1.5px_2px_rgba(255,255,255,0.75)] border border-amber-200/80 bg-gradient-to-b from-amber-300 via-amber-400 to-amber-500 hover:brightness-105 active:scale-[0.98] transition-colors"
           >
-            <Plus className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+            <Plus className="w-3.5 h-3.5 shrink-0" />
             <span>Create</span>
           </button>
 
           <button
             type="button"
             onClick={handleSafImport}
-            className="min-h-[26px] sm:min-h-[26px] px-0.5 sm:px-2 py-1 rounded-xl font-bold text-[9px] sm:text-xs tracking-tight sm:tracking-normal text-white flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 bg-emerald-600 hover:bg-emerald-700 border border-emerald-700 active:scale-[0.98] transition-colors whitespace-nowrap leading-none"
+            className="min-h-[30px] px-2.5 py-1 rounded-xl text-white font-semibold text-xs inline-flex flex-row items-center justify-center gap-1.5 whitespace-nowrap shrink-0 leading-none shadow-[0_4px_12px_rgba(5,150,105,0.25),inset_0_1.5px_2px_rgba(255,255,255,0.65)] border border-emerald-300/70 bg-gradient-to-b from-emerald-400 via-emerald-500 to-emerald-700 hover:brightness-105 active:scale-[0.98] transition-colors"
           >
-            <Upload className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+            <Upload className="w-3.5 h-3.5 shrink-0" />
             <span>Import</span>
           </button>
 
           <button
             type="button"
             onClick={handleSafBackup}
-            className="min-h-[26px] sm:min-h-[26px] px-0.5 sm:px-2 py-1 rounded-xl font-bold text-[9px] sm:text-xs tracking-tight sm:tracking-normal text-white flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 bg-blue-600 hover:bg-blue-700 border border-blue-700 active:scale-[0.98] transition-colors whitespace-nowrap leading-none"
+            className="min-h-[30px] px-2.5 py-1 rounded-xl text-white font-semibold text-xs inline-flex flex-row items-center justify-center gap-1.5 whitespace-nowrap shrink-0 leading-none shadow-[0_4px_12px_rgba(37,99,235,0.25),inset_0_1.5px_2px_rgba(255,255,255,0.65)] border border-blue-300/70 bg-gradient-to-b from-blue-400 via-blue-500 to-blue-700 hover:brightness-105 active:scale-[0.98] transition-colors"
           >
-            <Download className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+            <Download className="w-3.5 h-3.5 shrink-0" />
             <span>Backup</span>
           </button>
 
           <button
             type="button"
             onClick={handleSaveOverwrite}
-            className={`min-h-[26px] sm:min-h-[26px] px-0.5 sm:px-2 py-1 rounded-xl font-bold text-[9px] sm:text-xs tracking-tight sm:tracking-normal text-white flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 border transition-colors whitespace-nowrap leading-none active:scale-[0.98] ${
+            className={`min-h-[30px] px-2.5 py-1 rounded-xl text-white font-semibold text-xs inline-flex flex-row items-center justify-center gap-1.5 whitespace-nowrap shrink-0 leading-none active:scale-[0.98] transition-colors ${
               saveFeedback
-                ? 'bg-emerald-500 border-emerald-600'
-                : 'bg-emerald-600 hover:bg-emerald-700 border-emerald-700'
+                ? 'shadow-[0_4px_12px_rgba(5,150,105,0.25),inset_0_1.5px_2px_rgba(255,255,255,0.65)] border border-emerald-300/70 bg-gradient-to-b from-emerald-400 via-emerald-500 to-emerald-700'
+                : 'shadow-[0_4px_12px_rgba(37,99,235,0.25),inset_0_1.5px_2px_rgba(255,255,255,0.65)] border border-blue-300/70 bg-gradient-to-b from-blue-400 via-blue-500 to-blue-700 hover:brightness-105'
             }`}
           >
             {saveFeedback ? (
-              <Check className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+              <Check className="w-3.5 h-3.5 shrink-0" />
             ) : (
-              <Save className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+              <Save className="w-3.5 h-3.5 shrink-0" />
             )}
             <span>Save</span>
           </button>
@@ -1917,18 +1898,18 @@ export const LayoutEditorStudioTab: React.FC<LayoutEditorStudioTabProps> = ({
           <button
             type="button"
             onClick={handleOpenSaveAsModal}
-            className="min-h-[26px] sm:min-h-[26px] px-0.5 sm:px-2 py-1 rounded-xl font-bold text-[9px] sm:text-xs tracking-tight sm:tracking-normal text-white flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 bg-violet-600 hover:bg-violet-700 border border-violet-700 active:scale-[0.98] transition-colors whitespace-nowrap leading-none"
+            className="min-h-[30px] px-2.5 py-1 rounded-xl text-white font-semibold text-xs inline-flex flex-row items-center justify-center gap-1.5 whitespace-nowrap shrink-0 leading-none shadow-[0_4px_12px_rgba(124,58,237,0.25),inset_0_1.5px_2px_rgba(255,255,255,0.65)] border border-violet-300/70 bg-gradient-to-b from-violet-400 via-violet-500 to-violet-700 hover:brightness-105 active:scale-[0.98] transition-colors"
           >
-            <CopyPlus className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
-            <span>Save as</span>
+            <CopyPlus className="w-3.5 h-3.5 shrink-0" />
+            <span>Save As</span>
           </button>
 
           <button
             type="button"
             onClick={handleOpenSetDefaultModal}
-            className="min-h-[26px] sm:min-h-[26px] px-0.5 sm:px-2 py-1 rounded-xl font-bold text-[9px] sm:text-xs tracking-tight sm:tracking-normal text-slate-950 flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 bg-amber-400 hover:bg-amber-500 border border-amber-500 active:scale-[0.98] transition-colors whitespace-nowrap leading-none"
+            className="min-h-[30px] px-2.5 py-1 rounded-xl text-white font-semibold text-xs inline-flex flex-row items-center justify-center gap-1.5 whitespace-nowrap shrink-0 leading-none shadow-[0_4px_12px_rgba(13,148,136,0.25),inset_0_1.5px_2px_rgba(255,255,255,0.65)] border border-teal-300/70 bg-gradient-to-b from-teal-400 via-teal-500 to-teal-700 hover:brightness-105 active:scale-[0.98] transition-colors"
           >
-            <Star className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 fill-amber-700 text-amber-800" />
+            <Star className="w-3.5 h-3.5 shrink-0 fill-amber-300 text-amber-200" />
             <span>Set Default</span>
           </button>
         </div>
@@ -2417,6 +2398,7 @@ export const LayoutEditorStudioTab: React.FC<LayoutEditorStudioTabProps> = ({
                                 iconName={key.iconName}
                                 iconData={key.iconData}
                                 iconScale={key.iconScale}
+                                iconSizeScale={key.iconSizeScale}
                                 iconOffsetX={key.iconOffsetX}
                                 iconOffsetY={key.iconOffsetY}
                                 iconAlpha={key.iconAlpha}
@@ -2433,6 +2415,7 @@ export const LayoutEditorStudioTab: React.FC<LayoutEditorStudioTabProps> = ({
                                 iconName={key.iconName}
                                 iconData={key.iconData}
                                 iconScale={key.iconScale}
+                                iconSizeScale={key.iconSizeScale}
                                 iconOffsetX={key.iconOffsetX}
                                 iconOffsetY={key.iconOffsetY}
                                 iconAlpha={key.iconAlpha}
@@ -3759,8 +3742,7 @@ export const LayoutEditorStudioTab: React.FC<LayoutEditorStudioTabProps> = ({
                                     const active = selectedKey.iconStyleId === preset.id;
                                     const fnIconName =
                                       selectedKey.iconName ||
-                                      STUDIO_FUNCTION_KEYS.find((f) => f.id === resolvedFuncId)
-                                        ?.iconName ||
+                                      findFunctionKeyPresetById(resolvedFuncId)?.iconName ||
                                       'sparkle';
                                     return (
                                       <button
@@ -3819,6 +3801,7 @@ export const LayoutEditorStudioTab: React.FC<LayoutEditorStudioTabProps> = ({
                                     mutateSelectedKey((k) => ({
                                       ...k,
                                       iconScale: 'fit_center',
+                                      iconSizeScale: 1,
                                       iconOffsetX: 0,
                                       iconOffsetY: 0,
                                       iconAlpha: 1,
@@ -3972,32 +3955,72 @@ export const LayoutEditorStudioTab: React.FC<LayoutEditorStudioTabProps> = ({
                                   </div>
                                 </div>
 
-                                {/* Key Icon Alpha Control Slider */}
-                                <div className="rounded-xl bg-fuchsia-50/60 border border-fuchsia-200/80 p-2 space-y-1.5">
-                                  <div className="flex items-center justify-between text-[11px] font-bold text-slate-800">
-                                    <span>Icon Alpha</span>
-                                    <span className="font-mono-tabular text-fuchsia-700">
-                                      {Math.round((selectedKey.iconAlpha ?? 1) * 100)}%
-                                    </span>
+                                {/* Key Scale Size + Icon Alpha Controls */}
+                                <div className="space-y-2">
+                                  {/* Key Scale Size Slider directly above Icon Alpha */}
+                                  <div
+                                    data-testid="key-icon-scale-size-card"
+                                    className="rounded-xl bg-violet-50/65 border border-violet-200/80 p-2 space-y-1.5"
+                                  >
+                                    <div className="flex items-center justify-between text-[11px] font-bold text-slate-800">
+                                      <span>Key Scale Size</span>
+                                      <span
+                                        data-testid="key-icon-scale-size-value"
+                                        className="font-mono-tabular text-violet-700"
+                                      >
+                                        {Math.round((selectedKey.iconSizeScale ?? 1) * 100)}%
+                                      </span>
+                                    </div>
+                                    <input
+                                      type="range"
+                                      data-testid="key-icon-scale-size-slider"
+                                      min={0.5}
+                                      max={2}
+                                      step={0.05}
+                                      value={selectedKey.iconSizeScale ?? 1}
+                                      onChange={(e) =>
+                                        mutateSelectedKey((k) => ({
+                                          ...k,
+                                          iconSizeScale: Number(e.target.value),
+                                        }))
+                                      }
+                                      aria-label="Key Scale Size"
+                                      className="w-full accent-violet-600"
+                                    />
+                                    <div className="flex items-center justify-between text-[10px] text-slate-500">
+                                      <span>50%</span>
+                                      <span>100%</span>
+                                      <span>200%</span>
+                                    </div>
                                   </div>
-                                  <input
-                                    type="range"
-                                    min={0.1}
-                                    max={1}
-                                    step={0.05}
-                                    value={selectedKey.iconAlpha ?? 1}
-                                    onChange={(e) =>
-                                      mutateSelectedKey((k) => ({
-                                        ...k,
-                                        iconAlpha: Number(e.target.value),
-                                      }))
-                                    }
-                                    className="w-full accent-fuchsia-600"
-                                  />
-                                  <div className="flex items-center justify-between text-[10px] text-slate-500">
-                                    <span>10%</span>
-                                    <span>50%</span>
-                                    <span>100%</span>
+
+                                  {/* Key Icon Alpha Control Slider */}
+                                  <div className="rounded-xl bg-fuchsia-50/60 border border-fuchsia-200/80 p-2 space-y-1.5">
+                                    <div className="flex items-center justify-between text-[11px] font-bold text-slate-800">
+                                      <span>Icon Alpha</span>
+                                      <span className="font-mono-tabular text-fuchsia-700">
+                                        {Math.round((selectedKey.iconAlpha ?? 1) * 100)}%
+                                      </span>
+                                    </div>
+                                    <input
+                                      type="range"
+                                      min={0.1}
+                                      max={1}
+                                      step={0.05}
+                                      value={selectedKey.iconAlpha ?? 1}
+                                      onChange={(e) =>
+                                        mutateSelectedKey((k) => ({
+                                          ...k,
+                                          iconAlpha: Number(e.target.value),
+                                        }))
+                                      }
+                                      className="w-full accent-fuchsia-600"
+                                    />
+                                    <div className="flex items-center justify-between text-[10px] text-slate-500">
+                                      <span>10%</span>
+                                      <span>50%</span>
+                                      <span>100%</span>
+                                    </div>
                                   </div>
                                 </div>
                               </div>

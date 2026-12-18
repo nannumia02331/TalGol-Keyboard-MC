@@ -46,6 +46,8 @@ export const LONG_PRESS_ACTIONS = [
   'Forward delete',
   'Delete next word',
   'Delete prev word',
+  'Delete line',
+  'Delete paragraph',
   'delete all',
   'Toggle selection',
   'Clear',
@@ -57,6 +59,14 @@ export const LONG_PRESS_ACTIONS = [
   'Down',
   'Move HOME',
   'Move END',
+  'Cursor move line start',
+  'Cursor move line end',
+  'Cursor move paragraph start',
+  'Cursor move paragraph end',
+  'Cursor move document start',
+  'Cursor move document end',
+  'Cursor move page up',
+  'Cursor move page down',
   'Hide keyboard',
   'Open Clipboard',
   'Voice input',
@@ -74,6 +84,7 @@ export const LONG_PRESS_ACTIONS = [
   'TOGGLE_ONE_HANDED',
   'TOGGLE_RESIZE',
   'SWITCH_NEXT_LANG',
+  'Lang globe',
   'Open layout picker',
   'Open layout switcher',
   'IME picker',
@@ -188,6 +199,7 @@ export interface KeyboardKey {
   iconName?: string;
   iconData?: string;
   iconScale?: KeyImageScaleType;
+  iconSizeScale?: number;
   iconOffsetX?: number;
   iconOffsetY?: number;
   iconAlpha?: number;

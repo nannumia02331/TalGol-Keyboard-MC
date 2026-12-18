@@ -1,9 +1,18 @@
-import { KeyboardKey, KeyRole, LayoutCategory, LayoutSubCategory, LongPressAction } from '../types/keyboard';
+import {
+  KeyboardKey,
+  KeyRole,
+  LayoutCategory,
+  LayoutSubCategory,
+  LONG_PRESS_ACTIONS,
+  LongPressAction,
+} from '../types/keyboard';
+
+export type LongPressActionGroup = 'Basic' | 'Editing' | 'Navigation' | 'Panels' | 'System';
 
 export interface StudioFunctionKeyPreset {
   id: string;
   title: string;
-  group: 'Core' | 'Editing' | 'Navigation' | 'Tools' | 'Window';
+  group: LongPressActionGroup;
   label: string;
   role: KeyRole;
   width: number;
@@ -12,70 +21,6 @@ export interface StudioFunctionKeyPreset {
   longPressAction: LongPressAction;
   iconName: string;
 }
-
-export const STUDIO_FUNCTION_KEYS: StudioFunctionKeyPreset[] = [
-  // Core (11)
-  { id: 'enter', title: '1. Enter', group: 'Core', label: '↵', role: 'enter', width: 1.5, singlePress: '\n', longPressAction: 'None', iconName: 'enter' },
-  { id: 'backspace', title: '2. Backspace', group: 'Core', label: '⌫', role: 'backspace', width: 1.4, singlePress: '', longPressAction: 'delete all', iconName: 'backspace' },
-  { id: 'forward_delete', title: '3. Fwd Delete', group: 'Core', label: '⌦', role: 'action', width: 1.2, singlePress: '', tapAction: 'Forward delete', longPressAction: 'Delete next word', iconName: 'forward_delete' },
-  { id: 'shift', title: '4. Shift', group: 'Core', label: '⇧', role: 'shift', width: 1.4, singlePress: '', longPressAction: 'None', iconName: 'shift' },
-  { id: 'space', title: '5. Spacebar', group: 'Core', label: 'Space', role: 'space', width: 4.0, singlePress: ' ', longPressAction: 'IME picker', iconName: 'space' },
-  { id: 'tab', title: '6. Tab Key', group: 'Core', label: '⇥ Tab', role: 'action', width: 1.2, singlePress: '', tapAction: 'Tab', longPressAction: 'None', iconName: 'tab' },
-  { id: 'symbol_switch', title: '7. ?123 Symbol', group: 'Core', label: '?123', role: 'symbol', width: 1.3, singlePress: '', longPressAction: 'Open symbol 2', iconName: 'layout_picker' },
-  { id: 'numpad_switch', title: '8. 123 Numpad', group: 'Core', label: '123', role: 'numpad', width: 1.3, singlePress: '', longPressAction: 'Open numpad 2', iconName: 'calculator' },
-  { id: 'lang_globe', title: '9. Lang Globe', group: 'Core', label: '🌐', role: 'lang', width: 1.2, singlePress: '', longPressAction: 'IME picker', iconName: 'globe' },
-  { id: 'next_lang', title: '10. Next Lang', group: 'Core', label: 'Lang', role: 'action', width: 1.2, singlePress: '', tapAction: 'SWITCH_NEXT_LANG', longPressAction: 'Open layout switcher', iconName: 'next_lang' },
-  { id: 'hide_keyboard', title: '11. Hide KB', group: 'Core', label: '⌄', role: 'action', width: 1.15, singlePress: '', tapAction: 'Hide keyboard', longPressAction: 'None', iconName: 'hide_kb' },
-
-  // Editing (11)
-  { id: 'undo', title: '12. Undo', group: 'Editing', label: '↶ Undo', role: 'action', width: 1.15, singlePress: '', tapAction: 'Undo', longPressAction: 'None', iconName: 'undo' },
-  { id: 'redo', title: '13. Redo', group: 'Editing', label: '↷ Redo', role: 'action', width: 1.15, singlePress: '', tapAction: 'Redo', longPressAction: 'None', iconName: 'redo' },
-  { id: 'cut', title: '14. Cut', group: 'Editing', label: '✂ Cut', role: 'action', width: 1.1, singlePress: '', tapAction: 'Cut', longPressAction: 'None', iconName: 'cut' },
-  { id: 'copy', title: '15. Copy', group: 'Editing', label: 'Copy', role: 'action', width: 1.1, singlePress: '', tapAction: 'Copy', longPressAction: 'Copy all', iconName: 'copy' },
-  { id: 'copy_all', title: '16. Copy All', group: 'Editing', label: 'Copy All', role: 'action', width: 1.25, singlePress: '', tapAction: 'Copy all', longPressAction: 'None', iconName: 'copy_all' },
-  { id: 'paste', title: '17. Paste', group: 'Editing', label: 'Paste', role: 'action', width: 1.1, singlePress: '', tapAction: 'Paste', longPressAction: 'Open Clipboard', iconName: 'paste' },
-  { id: 'select_all', title: '18. Select All', group: 'Editing', label: 'Sel All', role: 'action', width: 1.2, singlePress: '', tapAction: 'Select all', longPressAction: 'None', iconName: 'select_all' },
-  { id: 'toggle_selection', title: '19. Toggle Sel', group: 'Editing', label: 'Sel', role: 'action', width: 1.15, singlePress: '', tapAction: 'Toggle selection', longPressAction: 'Select all', iconName: 'toggle_sel' },
-  { id: 'delete_all', title: '20. Clear All', group: 'Editing', label: 'Clear', role: 'action', width: 1.2, singlePress: '', tapAction: 'delete all', longPressAction: 'None', iconName: 'delete_all' },
-  { id: 'delete_prev_word', title: '21. Del Prev Word', group: 'Editing', label: 'Del Word', role: 'action', width: 1.25, singlePress: '', tapAction: 'Delete prev word', longPressAction: 'delete all', iconName: 'backspace' },
-  { id: 'delete_next_word', title: '22. Del Next Word', group: 'Editing', label: 'Del Next', role: 'action', width: 1.25, singlePress: '', tapAction: 'Delete next word', longPressAction: 'None', iconName: 'forward_delete' },
-
-  // Navigation (8)
-  { id: 'left', title: '23. Cursor Left', group: 'Navigation', label: '◀', role: 'action', width: 1.0, singlePress: '', tapAction: 'Left', longPressAction: 'Move HOME', iconName: 'left' },
-  { id: 'right', title: '24. Cursor Right', group: 'Navigation', label: '▶', role: 'action', width: 1.0, singlePress: '', tapAction: 'Right', longPressAction: 'Move END', iconName: 'right' },
-  { id: 'up', title: '25. Cursor Up', group: 'Navigation', label: '▲', role: 'action', width: 1.0, singlePress: '', tapAction: 'Up', longPressAction: 'None', iconName: 'up' },
-  { id: 'down', title: '26. Cursor Down', group: 'Navigation', label: '▼', role: 'action', width: 1.0, singlePress: '', tapAction: 'Down', longPressAction: 'None', iconName: 'down' },
-  { id: 'home', title: '27. Move Home', group: 'Navigation', label: '⇤ Home', role: 'action', width: 1.15, singlePress: '', tapAction: 'Move HOME', longPressAction: 'None', iconName: 'home' },
-  { id: 'end', title: '28. Move End', group: 'Navigation', label: 'End ⇥', role: 'action', width: 1.15, singlePress: '', tapAction: 'Move END', longPressAction: 'None', iconName: 'end' },
-  { id: 'word_left', title: '29. Word Left', group: 'Navigation', label: '↞ Word', role: 'action', width: 1.15, singlePress: '', tapAction: 'Word left', longPressAction: 'Move HOME', iconName: 'word_left' },
-  { id: 'word_right', title: '30. Word Right', group: 'Navigation', label: 'Word ↠', role: 'action', width: 1.15, singlePress: '', tapAction: 'Word right', longPressAction: 'Move END', iconName: 'word_right' },
-
-  // Tools & Panels (17)
-  { id: 'emoji', title: '31. Emoji Panel', group: 'Tools', label: '😊', role: 'action', width: 1.15, singlePress: '', tapAction: 'Open emoji', longPressAction: 'None', iconName: 'emoji' },
-  { id: 'voice', title: '32. Voice Input', group: 'Tools', label: '🎙', role: 'action', width: 1.15, singlePress: '', tapAction: 'Voice input', longPressAction: 'None', iconName: 'voice' },
-  { id: 'clipboard', title: '33. Clipboard', group: 'Tools', label: '📋', role: 'action', width: 1.15, singlePress: '', tapAction: 'Open Clipboard', longPressAction: 'Paste', iconName: 'clipboard' },
-  { id: 'edit_pad', title: '34. Edit Pad', group: 'Tools', label: 'Edit', role: 'action', width: 1.2, singlePress: '', tapAction: 'Open text editing', longPressAction: 'None', iconName: 'edit_pad' },
-  { id: 'calculator', title: '35. Calculator', group: 'Tools', label: 'Calc', role: 'action', width: 1.2, singlePress: '', tapAction: 'Open calculator', longPressAction: 'None', iconName: 'calculator' },
-  { id: 'layout_picker', title: '36. Layout Pick', group: 'Tools', label: '⊞', role: 'action', width: 1.15, singlePress: '', tapAction: 'Open layout picker', longPressAction: 'None', iconName: 'layout_picker' },
-  { id: 'layout_switcher', title: '37. Switcher', group: 'Tools', label: '⇄', role: 'action', width: 1.15, singlePress: '', tapAction: 'Open layout switcher', longPressAction: 'Open layout picker', iconName: 'layout_switcher' },
-  { id: 'shortcuts', title: '38. Shortcuts', group: 'Tools', label: '⚡', role: 'action', width: 1.15, singlePress: '', tapAction: 'Open text shortcuts', longPressAction: 'None', iconName: 'shortcuts' },
-  { id: 'numpad_toggle', title: 'Mode: Numpad 1', group: 'Tools', label: '123', role: 'numpad', width: 1.2, singlePress: '', tapAction: 'Open numpad', longPressAction: 'Open numpad', iconName: 'numpad' },
-  { id: 'numpad2_toggle', title: 'Mode: Numpad 2', group: 'Tools', label: '১২৩', role: 'numpad', width: 1.2, singlePress: '', tapAction: 'Open numpad 2', longPressAction: 'Open numpad 2', iconName: 'numpad2' },
-  { id: 'edit_toggle', title: 'Mode: Edit 1', group: 'Tools', label: 'Edit', role: 'action', width: 1.2, singlePress: '', tapAction: 'Open text editing', longPressAction: 'Open text editing', iconName: 'edit_pad' },
-  { id: 'edit2_toggle', title: 'Mode: Edit 2', group: 'Tools', label: 'Edit 2', role: 'action', width: 1.2, singlePress: '', tapAction: 'Open text editing 2', longPressAction: 'Open text editing 2', iconName: 'edit_pad2' },
-  { id: 'symbol_toggle', title: 'Mode: Symbol 1', group: 'Tools', label: '?123', role: 'symbol', width: 1.2, singlePress: '', tapAction: 'Open symbol 1', longPressAction: 'Open symbol 1', iconName: 'symbol' },
-  { id: 'symbol2_toggle', title: 'Mode: Symbol 2', group: 'Tools', label: '=\\<', role: 'symbol', width: 1.2, singlePress: '', tapAction: 'Open symbol 2', longPressAction: 'Open symbol 2', iconName: 'symbol2' },
-  { id: 'calculator_toggle', title: 'Mode: Calc', group: 'Tools', label: 'Calc', role: 'action', width: 1.2, singlePress: '', tapAction: 'Open calculator', longPressAction: 'Open calculator', iconName: 'calculator' },
-  { id: 'macro_toggle', title: 'Mode: Macro', group: 'Tools', label: 'Macro', role: 'action', width: 1.2, singlePress: '', tapAction: 'Open macro', longPressAction: 'Open macro', iconName: 'shortcuts' },
-  { id: 'emoji_toggle', title: 'Mode: Emoji', group: 'Tools', label: '😊', role: 'action', width: 1.15, singlePress: '', tapAction: 'Open emoji', longPressAction: 'Open emoji', iconName: 'emoji' },
-
-  // Window & System (3 -> total 41)
-  { id: 'floating', title: '39. Floating KB', group: 'Window', label: 'Float', role: 'action', width: 1.2, singlePress: '', tapAction: 'TOGGLE_FLOATING', longPressAction: 'TOGGLE_RESIZE', iconName: 'floating' },
-  { id: 'one_handed', title: '40. One-Hand', group: 'Window', label: '1-Hand', role: 'action', width: 1.2, singlePress: '', tapAction: 'TOGGLE_ONE_HANDED', longPressAction: 'None', iconName: 'one_handed' },
-  { id: 'settings', title: '41. Settings', group: 'Window', label: '⚙', role: 'action', width: 1.15, singlePress: '', tapAction: 'OPEN_SETTINGS', longPressAction: 'IME picker', iconName: 'settings' },
-];
-
-export type LongPressActionGroup = 'Basic' | 'Editing' | 'Navigation' | 'Panels' | 'System';
 
 export const LONG_PRESS_ACTION_META: Record<
   LongPressAction,
@@ -95,6 +40,8 @@ export const LONG_PRESS_ACTION_META: Record<
   'Forward delete': { label: 'Fwd Delete', group: 'Editing' },
   'Delete next word': { label: 'Del Next Word', group: 'Editing' },
   'Delete prev word': { label: 'Del Prev Word', group: 'Editing' },
+  'Delete line': { label: 'Delete Line', group: 'Editing' },
+  'Delete paragraph': { label: 'Delete Para', group: 'Editing' },
   'delete all': { label: 'Delete All', group: 'Editing' },
   'Toggle selection': { label: 'Toggle Sel', group: 'Editing' },
   Clear: { label: 'Clear Text', group: 'Editing' },
@@ -106,6 +53,14 @@ export const LONG_PRESS_ACTION_META: Record<
   Down: { label: 'Cursor Down', group: 'Navigation' },
   'Move HOME': { label: 'Move Home', group: 'Navigation' },
   'Move END': { label: 'Move End', group: 'Navigation' },
+  'Cursor move line start': { label: 'Line Start', group: 'Navigation' },
+  'Cursor move line end': { label: 'Line End', group: 'Navigation' },
+  'Cursor move paragraph start': { label: 'Para Start', group: 'Navigation' },
+  'Cursor move paragraph end': { label: 'Para End', group: 'Navigation' },
+  'Cursor move document start': { label: 'Doc Start', group: 'Navigation' },
+  'Cursor move document end': { label: 'Doc End', group: 'Navigation' },
+  'Cursor move page up': { label: 'Page Up', group: 'Navigation' },
+  'Cursor move page down': { label: 'Page Down', group: 'Navigation' },
   'Hide keyboard': { label: 'Hide Keyboard', group: 'System' },
   'Open Clipboard': { label: 'Clipboard', group: 'Panels' },
   'Voice input': { label: 'Voice Input', group: 'Panels' },
@@ -123,12 +78,122 @@ export const LONG_PRESS_ACTION_META: Record<
   TOGGLE_ONE_HANDED: { label: 'One-Hand Mode', group: 'System' },
   TOGGLE_RESIZE: { label: 'Resize KB', group: 'System' },
   SWITCH_NEXT_LANG: { label: 'Next Lang', group: 'System' },
+  'Lang globe': { label: 'Lang Globe', group: 'System' },
   'Open layout picker': { label: 'Layout Picker', group: 'Panels' },
   'Open layout switcher': { label: 'Layout Switch', group: 'Panels' },
   'IME picker': { label: 'IME Picker', group: 'System' },
   OPEN_SETTINGS: { label: 'KB Settings', group: 'System' },
   'Open text shortcuts': { label: 'Shortcuts', group: 'Panels' },
 };
+
+const ACTION_TO_FUNCTION_CONFIG: Record<
+  LongPressAction,
+  {
+    id: string;
+    label: string;
+    role: KeyRole;
+    width: number;
+    longPressAction: LongPressAction;
+    iconName: string;
+  }
+> = {
+  None: { id: 'none', label: 'None', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'sparkle' },
+  Tab: { id: 'tab', label: '⇥ Tab', role: 'action', width: 1.2, longPressAction: 'None', iconName: 'tab' },
+  'Symbol switch': { id: 'symbol_switch', label: '?123', role: 'symbol', width: 1.3, longPressAction: 'Open symbol 2', iconName: 'layout_picker' },
+  'numpad toggle': { id: 'numpad_switch', label: '123', role: 'numpad', width: 1.3, longPressAction: 'Open numpad 2', iconName: 'calculator' },
+  Undo: { id: 'undo', label: '↶ Undo', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'undo' },
+  Redo: { id: 'redo', label: '↷ Redo', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'redo' },
+  Cut: { id: 'cut', label: '✂ Cut', role: 'action', width: 1.1, longPressAction: 'None', iconName: 'cut' },
+  Copy: { id: 'copy', label: 'Copy', role: 'action', width: 1.1, longPressAction: 'Copy all', iconName: 'copy' },
+  'Copy all': { id: 'copy_all', label: 'Copy All', role: 'action', width: 1.25, longPressAction: 'None', iconName: 'copy_all' },
+  Paste: { id: 'paste', label: 'Paste', role: 'action', width: 1.1, longPressAction: 'Open Clipboard', iconName: 'paste' },
+  'Select all': { id: 'select_all', label: 'Sel All', role: 'action', width: 1.2, longPressAction: 'None', iconName: 'select_all' },
+  'Forward delete': { id: 'forward_delete', label: '⌦', role: 'action', width: 1.2, longPressAction: 'Delete next word', iconName: 'forward_delete' },
+  'Delete next word': { id: 'delete_next_word', label: 'Del Next', role: 'action', width: 1.25, longPressAction: 'None', iconName: 'forward_delete' },
+  'Delete prev word': { id: 'delete_prev_word', label: 'Del Word', role: 'action', width: 1.25, longPressAction: 'delete all', iconName: 'backspace' },
+  'Delete line': { id: 'delete_line', label: 'Del Line', role: 'action', width: 1.25, longPressAction: 'None', iconName: 'delete_all' },
+  'Delete paragraph': { id: 'delete_paragraph', label: 'Del Para', role: 'action', width: 1.25, longPressAction: 'None', iconName: 'delete_all' },
+  'delete all': { id: 'delete_all', label: 'Del All', role: 'action', width: 1.2, longPressAction: 'None', iconName: 'delete_all' },
+  'Toggle selection': { id: 'toggle_selection', label: 'Sel', role: 'action', width: 1.15, longPressAction: 'Select all', iconName: 'toggle_sel' },
+  Clear: { id: 'clear', label: 'Clear', role: 'action', width: 1.2, longPressAction: 'None', iconName: 'clear' },
+  Left: { id: 'left', label: '◀', role: 'action', width: 1.0, longPressAction: 'Move HOME', iconName: 'left' },
+  Right: { id: 'right', label: '▶', role: 'action', width: 1.0, longPressAction: 'Move END', iconName: 'right' },
+  'Word left': { id: 'word_left', label: '↞ Word', role: 'action', width: 1.15, longPressAction: 'Move HOME', iconName: 'word_left' },
+  'Word right': { id: 'word_right', label: 'Word ↠', role: 'action', width: 1.15, longPressAction: 'Move END', iconName: 'word_right' },
+  Up: { id: 'up', label: '▲', role: 'action', width: 1.0, longPressAction: 'None', iconName: 'up' },
+  Down: { id: 'down', label: '▼', role: 'action', width: 1.0, longPressAction: 'None', iconName: 'down' },
+  'Move HOME': { id: 'home', label: '⇤ Home', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'home' },
+  'Move END': { id: 'end', label: 'End ⇥', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'end' },
+  'Cursor move line start': { id: 'cursor_line_start', label: '⇤ Line', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'home' },
+  'Cursor move line end': { id: 'cursor_line_end', label: 'Line ⇥', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'end' },
+  'Cursor move paragraph start': { id: 'cursor_para_start', label: '⇤ Para', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'up' },
+  'Cursor move paragraph end': { id: 'cursor_para_end', label: 'Para ⇥', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'down' },
+  'Cursor move document start': { id: 'cursor_doc_start', label: '⤒ Doc', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'home' },
+  'Cursor move document end': { id: 'cursor_doc_end', label: 'Doc ⤓', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'end' },
+  'Cursor move page up': { id: 'cursor_page_up', label: 'PgUp', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'up' },
+  'Cursor move page down': { id: 'cursor_page_down', label: 'PgDn', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'down' },
+  'Hide keyboard': { id: 'hide_keyboard', label: '⌄', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'hide_kb' },
+  'Open Clipboard': { id: 'clipboard', label: '📋', role: 'action', width: 1.15, longPressAction: 'Paste', iconName: 'clipboard' },
+  'Voice input': { id: 'voice', label: '🎙', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'voice' },
+  'Open emoji': { id: 'emoji', label: '😊', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'emoji' },
+  'Open numpad': { id: 'numpad_toggle', label: '123', role: 'numpad', width: 1.2, longPressAction: 'Open numpad', iconName: 'numpad' },
+  'Open numpad 2': { id: 'numpad2_toggle', label: '১২৩', role: 'numpad', width: 1.2, longPressAction: 'Open numpad 2', iconName: 'numpad2' },
+  'Open symbol 1': { id: 'symbol_toggle', label: '?123', role: 'symbol', width: 1.2, longPressAction: 'Open symbol 1', iconName: 'symbol' },
+  'Open symbol 2': { id: 'symbol2_toggle', label: '=\\<', role: 'symbol', width: 1.2, longPressAction: 'Open symbol 2', iconName: 'symbol2' },
+  'Open calculator': { id: 'calculator_toggle', label: 'Calc', role: 'action', width: 1.2, longPressAction: 'Open calculator', iconName: 'calculator' },
+  'Open phone': { id: 'phone_toggle', label: 'Phone', role: 'action', width: 1.2, longPressAction: 'Open phone', iconName: 'ime_picker' },
+  'Open text editing': { id: 'edit_toggle', label: 'Edit', role: 'action', width: 1.2, longPressAction: 'Open text editing', iconName: 'edit_pad' },
+  'Open text editing 2': { id: 'edit2_toggle', label: 'Edit 2', role: 'action', width: 1.2, longPressAction: 'Open text editing 2', iconName: 'edit_pad2' },
+  'Open macro': { id: 'macro_toggle', label: 'Macro', role: 'action', width: 1.2, longPressAction: 'Open macro', iconName: 'shortcuts' },
+  TOGGLE_FLOATING: { id: 'floating', label: 'Float', role: 'action', width: 1.2, longPressAction: 'TOGGLE_RESIZE', iconName: 'floating' },
+  TOGGLE_ONE_HANDED: { id: 'one_handed', label: '1-Hand', role: 'action', width: 1.2, longPressAction: 'None', iconName: 'one_handed' },
+  TOGGLE_RESIZE: { id: 'resize', label: 'Resize', role: 'action', width: 1.2, longPressAction: 'None', iconName: 'resize' },
+  SWITCH_NEXT_LANG: { id: 'next_lang', label: 'Lang', role: 'action', width: 1.2, longPressAction: 'Open layout switcher', iconName: 'next_lang' },
+  'Lang globe': { id: 'lang_globe', label: '🌐', role: 'lang', width: 1.2, longPressAction: 'IME picker', iconName: 'globe' },
+  'Open layout picker': { id: 'layout_picker', label: '⊞', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'layout_picker' },
+  'Open layout switcher': { id: 'layout_switcher', label: '⇄', role: 'action', width: 1.15, longPressAction: 'Open layout picker', iconName: 'layout_switcher' },
+  'IME picker': { id: 'ime_picker', label: '⌨', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'ime_picker' },
+  OPEN_SETTINGS: { id: 'settings', label: '⚙', role: 'action', width: 1.15, longPressAction: 'IME picker', iconName: 'settings' },
+  'Open text shortcuts': { id: 'shortcuts', label: '⚡', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'shortcuts' },
+};
+
+// Identical categorized catalog matching Long Press Action list 1-to-1
+export const STUDIO_FUNCTION_KEYS: StudioFunctionKeyPreset[] = LONG_PRESS_ACTIONS.map((act) => {
+  const meta = LONG_PRESS_ACTION_META[act];
+  const cfg = ACTION_TO_FUNCTION_CONFIG[act];
+  return {
+    id: cfg.id,
+    title: meta.label,
+    group: meta.group,
+    label: cfg.label,
+    role: cfg.role,
+    width: cfg.width,
+    singlePress: '',
+    tapAction: act,
+    longPressAction: cfg.longPressAction,
+    iconName: cfg.iconName,
+  };
+});
+
+// Fallback presets for core physical keyboard keys already present on layouts (Enter, Backspace, Shift, Space)
+const CORE_KEY_COMPAT_PRESETS: StudioFunctionKeyPreset[] = [
+  { id: 'enter', title: 'Enter', group: 'Basic', label: '↵', role: 'enter', width: 1.5, singlePress: '\n', longPressAction: 'None', iconName: 'enter' },
+  { id: 'backspace', title: 'Backspace', group: 'Basic', label: '⌫', role: 'backspace', width: 1.4, singlePress: '', longPressAction: 'delete all', iconName: 'backspace' },
+  { id: 'shift', title: 'Shift', group: 'Basic', label: '⇧', role: 'shift', width: 1.4, singlePress: '', longPressAction: 'None', iconName: 'shift' },
+  { id: 'space', title: 'Spacebar', group: 'Basic', label: 'Space', role: 'space', width: 4.0, singlePress: ' ', longPressAction: 'IME picker', iconName: 'space' },
+  { id: 'edit_pad', title: 'Edit Pad 1', group: 'Panels', label: 'Edit', role: 'action', width: 1.2, singlePress: '', tapAction: 'Open text editing', longPressAction: 'None', iconName: 'edit_pad' },
+  { id: 'calculator', title: 'Calculator', group: 'Panels', label: 'Calc', role: 'action', width: 1.2, singlePress: '', tapAction: 'Open calculator', longPressAction: 'None', iconName: 'calculator' },
+  { id: 'emoji_toggle', title: 'Emoji Panel', group: 'Panels', label: '😊', role: 'action', width: 1.15, singlePress: '', tapAction: 'Open emoji', longPressAction: 'Open emoji', iconName: 'emoji' },
+];
+
+export function findFunctionKeyPresetById(id: string | undefined): StudioFunctionKeyPreset | null {
+  if (!id) return null;
+  return (
+    STUDIO_FUNCTION_KEYS.find((f) => f.id === id) ??
+    CORE_KEY_COMPAT_PRESETS.find((f) => f.id === id) ??
+    null
+  );
+}
 
 export function formatLongPressActionLabel(action: LongPressAction): string {
   return LONG_PRESS_ACTION_META[action]?.label ?? action;
