@@ -18,6 +18,7 @@ import {
   RotateCcw,
   Search,
   Smile,
+  Sparkles,
   Trash2,
   Upload,
   X,
@@ -179,6 +180,12 @@ const TOOL_META: Record<
     desc: 'Return to TalGol Studio settings',
     icon: <Home className="w-3.5 h-3.5" />,
     badge: 'bg-slate-100 text-slate-800',
+  },
+  ai_studio: {
+    label: 'TalGol AI Studio',
+    desc: 'Rewrite, translate, reply in 8 tones & AI chat',
+    icon: <Sparkles className="w-3.5 h-3.5" />,
+    badge: 'bg-violet-100 text-violet-700',
   },
 };
 

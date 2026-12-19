@@ -100,7 +100,8 @@ import {
   extractTrailingMathExpression,
   formatCalculatorInput,
 } from '../utils/calculatorLogic';
-import { applySmartVoiceFormatting } from '../utils/aiVoiceHub';
+import { applySmartVoiceFormatting, mergeAiVoiceHubConfig } from '../utils/aiVoiceHub';
+import { TalGolAiStudioPanel } from './TalGolAiStudioPanel';
 import {
   getEffectiveSuggestionToolOrder,
   isSuggestionToolVisible,
@@ -576,7 +577,7 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
 
   // Panels opened from keyboard actions / suggestion bar
   const [activeSubPanel, setActiveSubPanel] = useState<
-    'none' | 'emoji' | 'clipboard' | 'shortcuts' | 'layout_picker' | 'ime_picker'
+    'none' | 'emoji' | 'clipboard' | 'shortcuts' | 'layout_picker' | 'ime_picker' | 'ai_studio'
   >('none');
   const [emojiCategory, setEmojiCategory] = useState<EmojiCategoryId>('smileys');
   const [emojiSearch, setEmojiSearch] = useState('');
@@ -4039,7 +4040,7 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
             })()}
 
             {/* Dual Top Toolbar Capsule (Upper bar shows TalGol emblem + ALL keyboard tools; lower bar shows suggestions) */}
-            {isDualToolbarTop && (() => {
+            {isDualToolbarTop && activeSubPanel !== 'ai_studio' && (() => {
               const orderedTools = getEffectiveSuggestionToolOrder(
                 state.settings.suggestionToolOrder,
                 state.settings.customSuggestionTools
@@ -4154,6 +4155,30 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                             title="Voice Text Eraser"
                           >
                             <EraserSparkSvg className="w-4 h-4" />
+                          </button>
+                        );
+                      case 'ai_studio':
+                        return (
+                          <button
+                            key={toolId}
+                            type="button"
+                            data-testid="toolbar-ai-studio-btn"
+                            aria-label="TalGol AI Studio"
+                            onClick={() => {
+                              setToolsVisible(false);
+                              setActiveSubPanel((p) => (p === 'ai_studio' ? 'none' : 'ai_studio'));
+                            }}
+                            className="group px-1.5 h-7 sm:h-8 rounded-full flex items-center justify-center gap-0.5 shrink-0 transition-transform active:scale-90 shadow-[0_2px_8px_rgba(124,58,237,0.45),inset_0_1px_1px_rgba(255,255,255,0.65)] border border-white/60 hover:brightness-110"
+                            style={{
+                              background:
+                                'linear-gradient(135deg, #22D3EE 0%, #6366F1 52%, #A855F7 100%)',
+                            }}
+                            title="TalGol AI Studio"
+                          >
+                            <Sparkles className="w-3 h-3 text-yellow-200 shrink-0" />
+                            <span className="text-[10px] font-black tracking-tight text-white leading-none drop-shadow-sm">
+                              AI
+                            </span>
                           </button>
                         );
                       case 'emoji':
@@ -4481,7 +4506,7 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
             })()}
 
             {/* Suggestion Bar */}
-            {state.settings.showSuggestionBar && (() => {
+            {state.settings.showSuggestionBar && activeSubPanel !== 'ai_studio' && (() => {
               const sugCfg: SuggestionBarConfig = {
                 ...DEFAULT_SUGGESTION_BAR_CONFIG,
                 ...(state.effect.suggestionBarConfig ?? {}),
@@ -5002,6 +5027,30 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                               ) : (
                                 <Eraser className={`w-3.5 h-3.5 ${iconStrokeClass}`} />
                               )}
+                            </button>
+                          );
+                        case 'ai_studio':
+                          return (
+                            <button
+                              key={toolId}
+                              type="button"
+                              data-testid="toolbar-ai-studio-btn"
+                              aria-label="TalGol AI Studio"
+                              onClick={() => {
+                                setToolsVisible(false);
+                                setActiveSubPanel((p) => (p === 'ai_studio' ? 'none' : 'ai_studio'));
+                              }}
+                              className="group px-1.5 h-6 rounded-full flex items-center justify-center gap-0.5 shrink-0 transition-transform active:scale-90 shadow-[0_2px_6px_rgba(124,58,237,0.4),inset_0_1px_1px_rgba(255,255,255,0.6)] border border-white/55 hover:brightness-110"
+                              style={{
+                                background:
+                                  'linear-gradient(135deg, #22D3EE 0%, #6366F1 52%, #A855F7 100%)',
+                              }}
+                              title="TalGol AI Studio"
+                            >
+                              <Sparkles className="w-3 h-3 text-yellow-200 shrink-0" />
+                              <span className="text-[10px] font-black tracking-tight text-white leading-none">
+                                AI
+                              </span>
                             </button>
                           );
                         case 'emoji':
@@ -5703,8 +5752,8 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
             className={`relative z-10 ${
               isDetachedTop ? 'overflow-hidden shadow-lg' : ''
             }`}
-            style={
-              isDetachedTop
+            style={{
+              ...(isDetachedTop
                 ? {
                     borderRadius: `${matrixRadiusPx}px`,
                     border: useAccentRim
@@ -5714,8 +5763,9 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                       ? '0 -2px 14px rgba(2,6,23,0.16), inset 0 1px 0 rgba(255,255,255,0.18)'
                       : '0 4px 12px rgba(2,6,23,0.12)',
                   }
-                : undefined
-            }
+                : {}),
+              ...(activeSubPanel === 'ai_studio' ? { minHeight: '286px' } : {}),
+            }}
           >
             {isDetachedTop && (
               <>
@@ -5923,6 +5973,8 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                   ? 'Text Shortcuts'
                   : activeSubPanel === 'layout_picker'
                   ? 'Select Layout'
+                  : activeSubPanel === 'ai_studio'
+                  ? 'TalGol AI Studio'
                   : 'Switch Keyboard';
 
               const emojiFontPreset = state.settings.emojiFontPreset ?? 'system';
@@ -5952,8 +6004,10 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                     backgroundColor: 'rgba(15, 23, 42, 0.42)',
                   }}
                 >
-                  {/* Themed Header Bar (Hidden for Emoji & Clipboard so they get maximum height) */}
-                  {activeSubPanel !== 'emoji' && activeSubPanel !== 'clipboard' && (
+                  {/* Themed Header Bar (Hidden for Emoji, Clipboard & AI Studio so they get maximum height) */}
+                  {activeSubPanel !== 'emoji' &&
+                    activeSubPanel !== 'clipboard' &&
+                    activeSubPanel !== 'ai_studio' && (
                     <div
                       className="relative z-10 flex items-center justify-between px-3 py-2 border-b border-black/10 shrink-0"
                       style={{
@@ -6043,7 +6097,49 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                   )}
 
                   {/* Vertically Scrollable Content Area */}
-                  {activeSubPanel === 'clipboard' ? (
+                  {activeSubPanel === 'ai_studio' ? (
+                    <div className="relative z-10 flex-1 min-h-0 flex flex-col">
+                      <TalGolAiStudioPanel
+                        currentText={text}
+                        smartFormattingEnabled={Boolean(
+                          mergeAiVoiceHubConfig(state.settings.aiVoiceHub).smartFormatting
+                        )}
+                        onInsertText={(val) => {
+                          insertStringAtCursor(val);
+                          setActiveSubPanel('none');
+                        }}
+                        onReplaceText={(val) => {
+                          commitTextChange(val, val.length);
+                          setActiveSubPanel('none');
+                        }}
+                        onStartVoiceAi={() => {
+                          setActiveSubPanel('none');
+                          startVoiceInput();
+                        }}
+                        onOpenEmoji={() => setActiveSubPanel('emoji')}
+                        onToggleSmartFormatting={() =>
+                          onUpdateState((prev) => {
+                            const hub = mergeAiVoiceHubConfig(prev.settings.aiVoiceHub);
+                            return {
+                              ...prev,
+                              settings: {
+                                ...prev.settings,
+                                aiVoiceHub: {
+                                  ...hub,
+                                  smartFormatting: !hub.smartFormatting,
+                                },
+                              },
+                            };
+                          })
+                        }
+                        onOpenAiVoiceHub={() => {
+                          setActiveSubPanel('none');
+                          onNavigateTab('desk_buddy');
+                        }}
+                        onClose={() => setActiveSubPanel('none')}
+                      />
+                    </div>
+                  ) : activeSubPanel === 'clipboard' ? (
                     <div className="relative z-10 flex-1 min-h-0 flex overflow-hidden">
                       {/* Left Clipboard Items List */}
                       <div
