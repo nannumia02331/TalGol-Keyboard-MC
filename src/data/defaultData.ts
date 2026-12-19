@@ -2637,6 +2637,7 @@ export const DEFAULT_SUGGESTION_TOOL_ORDER: SuggestionToolId[] = [
   'voice_lang',
   'voice_mic',
   'voice_eraser',
+  'task_menu',
   'ai_studio',
   'emoji',
   'clipboard',

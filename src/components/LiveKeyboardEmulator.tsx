@@ -14,6 +14,7 @@ import {
   GripHorizontal,
   Hash,
   Keyboard as KeyboardIcon,
+  LayoutGrid,
   Lock,
   Maximize2,
   Mic,
@@ -102,6 +103,7 @@ import {
 } from '../utils/calculatorLogic';
 import { applySmartVoiceFormatting, mergeAiVoiceHubConfig } from '../utils/aiVoiceHub';
 import { TalGolAiStudioPanel } from './TalGolAiStudioPanel';
+import { TalGolTaskMenuPanel } from './TalGolTaskMenuPanel';
 import {
   getEffectiveSuggestionToolOrder,
   isSuggestionToolVisible,
@@ -577,7 +579,14 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
 
   // Panels opened from keyboard actions / suggestion bar
   const [activeSubPanel, setActiveSubPanel] = useState<
-    'none' | 'emoji' | 'clipboard' | 'shortcuts' | 'layout_picker' | 'ime_picker' | 'ai_studio'
+    | 'none'
+    | 'emoji'
+    | 'clipboard'
+    | 'shortcuts'
+    | 'layout_picker'
+    | 'ime_picker'
+    | 'ai_studio'
+    | 'task_menu'
   >('none');
   const [emojiCategory, setEmojiCategory] = useState<EmojiCategoryId>('smileys');
   const [emojiSearch, setEmojiSearch] = useState('');
@@ -4040,7 +4049,7 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
             })()}
 
             {/* Dual Top Toolbar Capsule (Upper bar shows TalGol emblem + ALL keyboard tools; lower bar shows suggestions) */}
-            {isDualToolbarTop && activeSubPanel !== 'ai_studio' && (() => {
+            {isDualToolbarTop && activeSubPanel !== 'ai_studio' && activeSubPanel !== 'task_menu' && (() => {
               const orderedTools = getEffectiveSuggestionToolOrder(
                 state.settings.suggestionToolOrder,
                 state.settings.customSuggestionTools
@@ -4155,6 +4164,27 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                             title="Voice Text Eraser"
                           >
                             <EraserSparkSvg className="w-4 h-4" />
+                          </button>
+                        );
+                      case 'task_menu':
+                        return (
+                          <button
+                            key={toolId}
+                            type="button"
+                            data-testid="toolbar-task-menu-btn"
+                            aria-label="Task Menu"
+                            onClick={() => {
+                              setToolsVisible(false);
+                              setActiveSubPanel((p) => (p === 'task_menu' ? 'none' : 'task_menu'));
+                            }}
+                            className="group w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center shrink-0 transition-transform active:scale-90 border border-white/80 shadow-[0_2px_6px_rgba(37,99,235,0.28),inset_0_1px_1px_rgba(255,255,255,0.85)] hover:brightness-105"
+                            style={{
+                              background:
+                                'linear-gradient(135deg, #60A5FA 0%, #3B82F6 50%, #6366F1 100%)',
+                            }}
+                            title="Task Menu"
+                          >
+                            <LayoutGrid className="w-3.5 h-3.5 text-white drop-shadow-xs" />
                           </button>
                         );
                       case 'ai_studio':
@@ -4506,7 +4536,7 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
             })()}
 
             {/* Suggestion Bar */}
-            {state.settings.showSuggestionBar && activeSubPanel !== 'ai_studio' && (() => {
+            {state.settings.showSuggestionBar && activeSubPanel !== 'ai_studio' && activeSubPanel !== 'task_menu' && (() => {
               const sugCfg: SuggestionBarConfig = {
                 ...DEFAULT_SUGGESTION_BAR_CONFIG,
                 ...(state.effect.suggestionBarConfig ?? {}),
@@ -5027,6 +5057,27 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                               ) : (
                                 <Eraser className={`w-3.5 h-3.5 ${iconStrokeClass}`} />
                               )}
+                            </button>
+                          );
+                        case 'task_menu':
+                          return (
+                            <button
+                              key={toolId}
+                              type="button"
+                              data-testid="toolbar-task-menu-btn"
+                              aria-label="Task Menu"
+                              onClick={() => {
+                                setToolsVisible(false);
+                                setActiveSubPanel((p) => (p === 'task_menu' ? 'none' : 'task_menu'));
+                              }}
+                              className="group w-6 h-6 rounded-lg flex items-center justify-center shrink-0 transition-transform active:scale-90 border border-white/60 shadow-[0_2px_5px_rgba(37,99,235,0.26),inset_0_1px_1px_rgba(255,255,255,0.75)] hover:brightness-110"
+                              style={{
+                                background:
+                                  'linear-gradient(135deg, #60A5FA 0%, #3B82F6 50%, #6366F1 100%)',
+                              }}
+                              title="Task Menu"
+                            >
+                              <LayoutGrid className="w-3.5 h-3.5 text-white" />
                             </button>
                           );
                         case 'ai_studio':
@@ -5764,7 +5815,9 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                       : '0 4px 12px rgba(2,6,23,0.12)',
                   }
                 : {}),
-              ...(activeSubPanel === 'ai_studio' ? { minHeight: '286px' } : {}),
+              ...(activeSubPanel === 'ai_studio' || activeSubPanel === 'task_menu'
+                ? { minHeight: '286px' }
+                : {}),
             }}
           >
             {isDetachedTop && (
@@ -5975,6 +6028,8 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                   ? 'Select Layout'
                   : activeSubPanel === 'ai_studio'
                   ? 'TalGol AI Studio'
+                  : activeSubPanel === 'task_menu'
+                  ? 'Task Menu'
                   : 'Switch Keyboard';
 
               const emojiFontPreset = state.settings.emojiFontPreset ?? 'system';
@@ -6004,10 +6059,11 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                     backgroundColor: 'rgba(15, 23, 42, 0.42)',
                   }}
                 >
-                  {/* Themed Header Bar (Hidden for Emoji, Clipboard & AI Studio so they get maximum height) */}
+                  {/* Themed Header Bar (Hidden for Emoji, Clipboard, AI Studio & Task Menu so they get maximum height) */}
                   {activeSubPanel !== 'emoji' &&
                     activeSubPanel !== 'clipboard' &&
-                    activeSubPanel !== 'ai_studio' && (
+                    activeSubPanel !== 'ai_studio' &&
+                    activeSubPanel !== 'task_menu' && (
                     <div
                       className="relative z-10 flex items-center justify-between px-3 py-2 border-b border-black/10 shrink-0"
                       style={{
@@ -6097,7 +6153,19 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                   )}
 
                   {/* Vertically Scrollable Content Area */}
-                  {activeSubPanel === 'ai_studio' ? (
+                  {activeSubPanel === 'task_menu' ? (
+                    <div className="relative z-10 flex-1 min-h-0 flex flex-col">
+                      <TalGolTaskMenuPanel
+                        onSelectLayout={(cat) => {
+                          switchLayoutByCategory(cat);
+                          setActiveSubPanel('none');
+                        }}
+                        onOpenSubPanel={(panel) => setActiveSubPanel(panel)}
+                        onNavigateTab={(tab) => onNavigateTab(tab)}
+                        onClose={() => setActiveSubPanel('none')}
+                      />
+                    </div>
+                  ) : activeSubPanel === 'ai_studio' ? (
                     <div className="relative z-10 flex-1 min-h-0 flex flex-col">
                       <TalGolAiStudioPanel
                         currentText={text}

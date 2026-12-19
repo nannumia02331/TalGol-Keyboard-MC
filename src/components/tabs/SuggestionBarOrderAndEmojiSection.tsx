@@ -9,6 +9,7 @@ import {
   Grid,
   GripVertical,
   Home,
+  LayoutGrid,
   ListOrdered,
   Mic,
   Palette,
@@ -186,6 +187,12 @@ const TOOL_META: Record<
     desc: 'Rewrite, translate, reply in 8 tones & AI chat',
     icon: <Sparkles className="w-3.5 h-3.5" />,
     badge: 'bg-violet-100 text-violet-700',
+  },
+  task_menu: {
+    label: 'Task Menu',
+    desc: 'Quick scrollable menu for layouts, AI & studio tabs',
+    icon: <LayoutGrid className="w-3.5 h-3.5" />,
+    badge: 'bg-sky-100 text-sky-700',
   },
 };
 

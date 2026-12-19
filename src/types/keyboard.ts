@@ -1261,6 +1261,7 @@ export type SuggestionToolId =
   | 'voice_lang'
   | 'voice_mic'
   | 'voice_eraser'
+  | 'task_menu'
   | 'ai_studio'
   | 'emoji'
   | 'clipboard'
