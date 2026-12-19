@@ -1,0 +1,175 @@
+export type UserDictLang = 'en' | 'bn';
+
+export interface UserDictionaryStore {
+  en: string[];
+  bn: string[];
+}
+
+export interface WordCandidate {
+  word: string;
+  lang: UserDictLang;
+}
+
+export const USER_DICTIONARY_STORAGE_KEY = 'talgol_user_dictionary_v1';
+export const MAX_USER_DICTIONARY_WORDS_PER_LANG = 2000;
+
+const EDGE_PUNCTUATION_RE = /^[\s.,!?;:()"'[\]{}।॥—–\-“”‘’/\\|<>~`@#$%^&*+=_]+|[\s.,!?;:()"'[\]{}।॥—–\-“”‘’/\\|<>~`@#$%^&*+=_]+$/g;
+const BENGALI_LETTER_RE = /[\u0985-\u09B9\u09CE\u09DC-\u09DF]/;
+const ENGLISH_LETTER_RE = /[A-Za-z]/;
+const PURE_DIGITS_RE = /^[0-9\u09E6-\u09EF.,+-]+$/;
+const URL_OR_EMAIL_RE = /(?:https?:\/\/|www\.|@|\.[a-z]{2,}\/)/i;
+
+export function normalizeBengaliDictWord(word: string): string {
+  return word
+    .replace(/\u09AF\u09BC/g, '\u09DF') // য + ় -> য়
+    .replace(/\u09A1\u09BC/g, '\u09DC') // ড + ় -> ড়
+    .replace(/\u09A2\u09BC/g, '\u09DD'); // ঢ + ় -> ঢ়
+}
+
+export function normalizeDictLookupKey(word: string, lang: UserDictLang): string {
+  const trimmed = word.trim();
+  if (!trimmed) return '';
+  return lang === 'en' ? trimmed.toLowerCase() : normalizeBengaliDictWord(trimmed);
+}
+
+export function detectWordDictionaryLang(
+  word: string,
+  fallbackLang: UserDictLang
+): UserDictLang | null {
+  if (BENGALI_LETTER_RE.test(word)) return 'bn';
+  if (ENGLISH_LETTER_RE.test(word)) return 'en';
+  return fallbackLang === 'bn' && /[\u0980-\u09FF]/.test(word) ? 'bn' : null;
+}
+
+/**
+ * Validates and cleans a candidate word before checking/saving to the user dictionary.
+ * Returns null for short fragments, pure numbers, punctuation, URLs, or emails.
+ */
+export function sanitizeDictionaryCandidate(
+  rawWord: string,
+  fallbackLang: UserDictLang
+): WordCandidate | null {
+  const stripped = (rawWord || '').replace(EDGE_PUNCTUATION_RE, '').trim();
+  if (!stripped) return null;
+  if (Array.from(stripped).length < 2) return null;
+  if (PURE_DIGITS_RE.test(stripped)) return null;
+  if (URL_OR_EMAIL_RE.test(stripped)) return null;
+  if (/\s/.test(stripped)) return null;
+
+  const lang = detectWordDictionaryLang(stripped, fallbackLang);
+  if (!lang) return null;
+
+  const word = lang === 'bn' ? normalizeBengaliDictWord(stripped) : stripped;
+  return { word, lang };
+}
+
+/**
+ * Extracts the trailing word right before cursor when Spacebar is pressed.
+ * Returns null if cursor is immediately after whitespace or ineligible text.
+ */
+export function extractTrailingWordCandidate(
+  beforeText: string,
+  fallbackLang: UserDictLang
+): WordCandidate | null {
+  if (!beforeText) return null;
+  // Do not prompt when pressing Spacebar multiple times in a row
+  if (/[\s\n\r\t]$/.test(beforeText)) return null;
+  const match = beforeText.match(/([^\s\n\r\t]+)$/);
+  if (!match) return null;
+  return sanitizeDictionaryCandidate(match[1], fallbackLang);
+}
+
+export function createEmptyUserDictionary(): UserDictionaryStore {
+  return { en: [], bn: [] };
+}
+
+export function loadUserDictionaryFromStorage(): UserDictionaryStore {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return createEmptyUserDictionary();
+  }
+  try {
+    const raw = window.localStorage.getItem(USER_DICTIONARY_STORAGE_KEY);
+    if (!raw) return createEmptyUserDictionary();
+    const parsed = JSON.parse(raw) as Partial<UserDictionaryStore> | null;
+    if (!parsed || typeof parsed !== 'object') return createEmptyUserDictionary();
+    const sanitizeList = (list: unknown, lang: UserDictLang): string[] => {
+      if (!Array.isArray(list)) return [];
+      const seen = new Set<string>();
+      const out: string[] = [];
+      for (const item of list) {
+        if (typeof item !== 'string') continue;
+        const clean = sanitizeDictionaryCandidate(item, lang);
+        if (!clean || clean.lang !== lang) continue;
+        const key = normalizeDictLookupKey(clean.word, lang);
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        out.push(clean.word);
+        if (out.length >= MAX_USER_DICTIONARY_WORDS_PER_LANG) break;
+      }
+      return out;
+    };
+    return {
+      en: sanitizeList(parsed.en, 'en'),
+      bn: sanitizeList(parsed.bn, 'bn'),
+    };
+  } catch {
+    return createEmptyUserDictionary();
+  }
+}
+
+export function saveUserDictionaryToStorage(store: UserDictionaryStore): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    window.localStorage.setItem(USER_DICTIONARY_STORAGE_KEY, JSON.stringify(store));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function insertWordIntoStore(
+  store: UserDictionaryStore,
+  lang: UserDictLang,
+  rawWord: string
+): { nextStore: UserDictionaryStore; added: boolean; word: string | null } {
+  const clean = sanitizeDictionaryCandidate(rawWord, lang);
+  if (!clean || clean.lang !== lang) {
+    return { nextStore: store, added: false, word: null };
+  }
+  const key = normalizeDictLookupKey(clean.word, lang);
+  const existing = store[lang];
+  const alreadyExists = existing.some((w) => normalizeDictLookupKey(w, lang) === key);
+  if (alreadyExists) {
+    return { nextStore: store, added: false, word: clean.word };
+  }
+  const nextList = [clean.word, ...existing].slice(0, MAX_USER_DICTIONARY_WORDS_PER_LANG);
+  return {
+    nextStore: {
+      ...store,
+      [lang]: nextList,
+    },
+    added: true,
+    word: clean.word,
+  };
+}
+
+export function filterUserDictionarySuggestions(
+  words: string[],
+  lang: UserDictLang,
+  typedWord: string
+): string[] {
+  const trimmed = typedWord.trim();
+  if (!trimmed) return [];
+  const q = normalizeDictLookupKey(trimmed, lang);
+  if (!q) return [];
+  const exact: string[] = [];
+  const prefix: string[] = [];
+  for (const word of words) {
+    const k = normalizeDictLookupKey(word, lang);
+    if (k === q) {
+      exact.push(word);
+    } else if (k.startsWith(q)) {
+      prefix.push(word);
+    }
+  }
+  return [...exact, ...prefix];
+}

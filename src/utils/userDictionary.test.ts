@@ -1,0 +1,83 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  createEmptyUserDictionary,
+  extractTrailingWordCandidate,
+  filterUserDictionarySuggestions,
+  insertWordIntoStore,
+  normalizeDictLookupKey,
+  sanitizeDictionaryCandidate,
+} from './userDictionary';
+
+describe('userDictionary', () => {
+  it('extracts eligible English and Bengali words right before cursor', () => {
+    assert.deepEqual(extractTrailingWordCandidate('Hello TalGolX', 'en'), {
+      word: 'TalGolX',
+      lang: 'en',
+    });
+    assert.deepEqual(extractTrailingWordCandidate('আমি তলগোলএক্স', 'bn'), {
+      word: 'তলগোলএক্স',
+      lang: 'bn',
+    });
+    // Cross-script detection: English word typed while Bengali layout is active
+    assert.deepEqual(extractTrailingWordCandidate('আমি Zorpix', 'bn'), {
+      word: 'Zorpix',
+      lang: 'en',
+    });
+  });
+
+  it('ignores double spaces, single characters, digits, punctuation, and URLs', () => {
+    assert.equal(extractTrailingWordCandidate('hello ', 'en'), null);
+    assert.equal(extractTrailingWordCandidate('a', 'en'), null);
+    assert.equal(extractTrailingWordCandidate('ক', 'bn'), null);
+    assert.equal(extractTrailingWordCandidate('12345', 'en'), null);
+    assert.equal(extractTrailingWordCandidate('১২৩৪৫', 'bn'), null);
+    assert.equal(extractTrailingWordCandidate('!!!', 'en'), null);
+    assert.equal(extractTrailingWordCandidate('user@example.com', 'en'), null);
+    assert.equal(extractTrailingWordCandidate('https://example.com', 'en'), null);
+  });
+
+  it('strips edge punctuation while preserving Bengali precomposed normalization', () => {
+    const cleanEn = sanitizeDictionaryCandidate('"Quixotic!"', 'en');
+    assert.deepEqual(cleanEn, { word: 'Quixotic', lang: 'en' });
+
+    const cleanBn = sanitizeDictionaryCandidate('“ময়ূর।”', 'bn');
+    assert.deepEqual(cleanBn, { word: 'ম\u09DFূর', lang: 'bn' });
+    assert.equal(
+      normalizeDictLookupKey('ম\u09AF\u09BCূর', 'bn'),
+      normalizeDictLookupKey('ম\u09DFূর', 'bn')
+    );
+  });
+
+  it('inserts words deduplicating case-insensitively for English and normalized for Bengali', () => {
+    let store = createEmptyUserDictionary();
+    const r1 = insertWordIntoStore(store, 'en', 'Zorpix');
+    assert.equal(r1.added, true);
+    store = r1.nextStore;
+
+    const r2 = insertWordIntoStore(store, 'en', 'zorpix');
+    assert.equal(r2.added, false);
+    assert.equal(store.en.length, 1);
+
+    const r3 = insertWordIntoStore(store, 'bn', 'ক\u09AF\u09BCরা');
+    assert.equal(r3.added, true);
+    store = r3.nextStore;
+    const r4 = insertWordIntoStore(store, 'bn', 'ক\u09DFরা');
+    assert.equal(r4.added, false);
+    assert.equal(store.bn.length, 1);
+  });
+
+  it('matches exact and prefix user-dictionary suggestions with exact match first', () => {
+    const words = ['talgolx', 'talgolstudio', 'banana'];
+    assert.deepEqual(filterUserDictionarySuggestions(words, 'en', 'talgol'), [
+      'talgolx',
+      'talgolstudio',
+    ]);
+    assert.deepEqual(filterUserDictionarySuggestions(words, 'en', 'talgolstudio'), [
+      'talgolstudio',
+    ]);
+    assert.deepEqual(filterUserDictionarySuggestions(['তলগোলএক্স', 'বাংলা'], 'bn', 'তলগো'), [
+      'তলগোলএক্স',
+    ]);
+  });
+});

@@ -1,5 +1,6 @@
 package com.talgol.keyboard;
 
+import android.content.ContentValues;
 import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
@@ -20,9 +21,89 @@ public final class WordSuggestionDbHelper {
     private final Context context;
     private SQLiteDatabase englishDb;
     private SQLiteDatabase bengaliDb;
+    private SQLiteDatabase userWordsDb;
 
     public WordSuggestionDbHelper(Context context) {
         this.context = context.getApplicationContext();
+    }
+
+    private synchronized SQLiteDatabase getUserWordsDb() {
+        if (userWordsDb != null && userWordsDb.isOpen()) return userWordsDb;
+        try {
+            File outFile = context.getDatabasePath("talgol_user_words.db");
+            File parent = outFile.getParentFile();
+            if (parent != null && !parent.exists()) {
+                parent.mkdirs();
+            }
+            SQLiteDatabase db = SQLiteDatabase.openOrCreateDatabase(outFile, null);
+            db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS user_words (" +
+                    "lang TEXT NOT NULL, " +
+                    "word TEXT NOT NULL, " +
+                    "word_lower TEXT NOT NULL, " +
+                    "added_at INTEGER NOT NULL DEFAULT 0, " +
+                    "PRIMARY KEY (lang, word_lower))"
+            );
+            userWordsDb = db;
+            return db;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    public synchronized boolean isWordInDictionary(String lang, String rawWord) {
+        if (rawWord == null) return true;
+        String trimmed = rawWord.trim();
+        if (trimmed.isEmpty()) return true;
+        boolean isEnglish = !"bn".equalsIgnoreCase(lang);
+        String normLang = isEnglish ? "en" : "bn";
+        String lookup = isEnglish ? trimmed.toLowerCase(Locale.ROOT) : normalizeBengali(trimmed);
+
+        SQLiteDatabase udb = getUserWordsDb();
+        if (udb != null) {
+            try (Cursor c = udb.rawQuery(
+                    "SELECT 1 FROM user_words WHERE lang = ? AND word_lower = ? LIMIT 1",
+                    new String[]{normLang, lookup}
+            )) {
+                if (c.moveToFirst()) return true;
+            } catch (Exception ignored) {
+            }
+        }
+
+        SQLiteDatabase db = getDb(normLang);
+        if (db == null) return true;
+        try (Cursor c = db.rawQuery(
+                "SELECT 1 FROM words WHERE word_lower = ? LIMIT 1",
+                new String[]{lookup}
+        )) {
+            return c.moveToFirst();
+        } catch (Exception ignored) {
+            return true;
+        }
+    }
+
+    public synchronized boolean addUserWord(String lang, String rawWord) {
+        if (rawWord == null) return false;
+        String trimmed = rawWord.trim();
+        if (trimmed.isEmpty()) return false;
+        boolean isEnglish = !"bn".equalsIgnoreCase(lang);
+        String normLang = isEnglish ? "en" : "bn";
+        String word = isEnglish ? trimmed : normalizeBengali(trimmed);
+        String lookup = isEnglish ? trimmed.toLowerCase(Locale.ROOT) : word;
+
+        SQLiteDatabase udb = getUserWordsDb();
+        if (udb == null) return false;
+        try {
+            ContentValues values = new ContentValues();
+            values.put("lang", normLang);
+            values.put("word", word);
+            values.put("word_lower", lookup);
+            values.put("added_at", System.currentTimeMillis());
+            long rowId = udb.insertWithOnConflict("user_words", null, values, SQLiteDatabase.CONFLICT_IGNORE);
+            return rowId != -1L;
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     private synchronized SQLiteDatabase getDb(String lang) {
@@ -84,8 +165,13 @@ public final class WordSuggestionDbHelper {
             if (bengaliDb != null && bengaliDb.isOpen()) bengaliDb.close();
         } catch (Exception ignored) {
         }
+        try {
+            if (userWordsDb != null && userWordsDb.isOpen()) userWordsDb.close();
+        } catch (Exception ignored) {
+        }
         englishDb = null;
         bengaliDb = null;
+        userWordsDb = null;
     }
 
     private static String englishSkeleton(String word) {
@@ -304,6 +390,25 @@ public final class WordSuggestionDbHelper {
         String qSkel = isEnglish ? englishSkeleton(q) : "";
 
         Map<String, Row> candidates = new HashMap<>();
+
+        // Merge user-added dictionary words with high priority
+        SQLiteDatabase udb = getUserWordsDb();
+        if (udb != null) {
+            String normLang = isEnglish ? "en" : "bn";
+            try (Cursor c = udb.rawQuery(
+                    "SELECT word, word_lower FROM user_words WHERE lang = ? AND word_lower >= ? AND word_lower < ? ORDER BY added_at DESC LIMIT 20",
+                    new String[]{normLang, q, q + "\uffff"}
+            )) {
+                while (c.moveToNext()) {
+                    String uw = c.getString(0);
+                    String uwl = c.getString(1);
+                    if (uw != null && uwl != null && !candidates.containsKey(uwl)) {
+                        candidates.put(uwl, new Row(uw, uwl, isEnglish ? englishSkeleton(uwl) : "", 1500));
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }
 
         if (qChars.length == 1) {
             queryIntoMap(

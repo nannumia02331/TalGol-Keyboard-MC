@@ -588,6 +588,30 @@ public class TalGolInputMethodService extends InputMethodService {
         }
 
         @JavascriptInterface
+        public boolean isWordInDictionary(String lang, String word) {
+            if (wordDbHelper == null) {
+                wordDbHelper = new WordSuggestionDbHelper(TalGolInputMethodService.this);
+            }
+            try {
+                return wordDbHelper.isWordInDictionary(lang, word);
+            } catch (Exception ignored) {
+                return true;
+            }
+        }
+
+        @JavascriptInterface
+        public boolean addUserWord(String lang, String word) {
+            if (wordDbHelper == null) {
+                wordDbHelper = new WordSuggestionDbHelper(TalGolInputMethodService.this);
+            }
+            try {
+                return wordDbHelper.addUserWord(lang, word);
+            } catch (Exception ignored) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
         public void setFloatingBounds(
                 boolean floating,
                 float leftCss,

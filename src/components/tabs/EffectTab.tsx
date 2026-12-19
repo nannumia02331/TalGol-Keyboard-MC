@@ -4,6 +4,7 @@ import {
   ChevronUp,
   Eye,
   FileImage,
+  Fish,
   ImageIcon,
   Layers,
   Maximize2,
@@ -18,6 +19,7 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  Waves,
   Zap,
 } from 'lucide-react';
 import {
@@ -67,6 +69,10 @@ import {
 } from '../KeyboardTopOutlineEffect';
 import { SuggestionBarThemeSection } from './SuggestionBarThemeSection';
 import { SpacebarMelodySection } from './SpacebarMelodySection';
+import {
+  KeyHopTrailSection,
+  SpacebarAquariumSection,
+} from './KeyHopAndPondSections';
 
 interface EffectTabProps {
   state: TalGolState;
@@ -78,6 +84,8 @@ interface EffectTabProps {
 type EffectTabSectionId =
   | 'sug_bar'
   | 'spacebar_melody'
+  | 'key_hop_trail'
+  | 'spacebar_aquarium'
   | 'press_anim'
   | 'press_fx'
   | 'top_shape'
@@ -209,6 +217,8 @@ export const EffectTab: React.FC<EffectTabProps> = memo(({
   const [openSections, setOpenSections] = useState<Record<EffectTabSectionId, boolean>>({
     sug_bar: false,
     spacebar_melody: false,
+    key_hop_trail: false,
+    spacebar_aquarium: false,
     press_anim: false,
     press_fx: false,
     top_shape: false,
@@ -377,6 +387,96 @@ export const EffectTab: React.FC<EffectTabProps> = memo(({
             <SpacebarMelodySection
               config={effect.spacebarMelody}
               onUpdateConfig={(next) => updateEffect({ spacebarMelody: next })}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* 0.6 Spacebar Key Hop Trail Accordion */}
+      <div
+        data-testid="effect-key-hop-accordion"
+        className="bg-emerald-50/45 border border-emerald-200 rounded-2xl shadow-xs overflow-hidden transition-colors"
+      >
+        <button
+          type="button"
+          onClick={() => toggleSection('key_hop_trail')}
+          className="w-full p-4 sm:p-5 flex items-center justify-between gap-3 text-left bg-gradient-to-r from-emerald-50/90 to-white hover:bg-emerald-50 transition-colors"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+              <Fish className="w-5 h-5" />
+            </div>
+            <div className="flex items-center gap-2 min-w-0 flex-wrap">
+              <h2 className="text-sm sm:text-base font-bold text-slate-900 truncate">
+                Key Hop Trail (Ball / Fire / Fish)
+              </h2>
+              <span
+                className={`px-2 py-0.5 rounded-lg text-[10px] font-bold shrink-0 ${
+                  effect.keyHopTrail?.enabled
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : 'bg-slate-100 text-slate-700'
+                }`}
+              >
+                {effect.keyHopTrail?.enabled ? 'ON' : 'OFF'}
+              </span>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/80 border border-emerald-200/80 text-emerald-800 text-[11px] font-semibold shrink-0">
+            <span>{openSections.key_hop_trail ? 'Hide' : 'Show'}</span>
+            {openSections.key_hop_trail ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+          </div>
+        </button>
+
+        {openSections.key_hop_trail && (
+          <div className="p-4 sm:p-6 border-t border-emerald-100 bg-white/75">
+            <KeyHopTrailSection
+              config={effect.keyHopTrail}
+              onUpdateConfig={(next) => updateEffect({ keyHopTrail: next })}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* 0.7 Spacebar Water Pond & Jumping Fish Accordion */}
+      <div
+        data-testid="effect-spacebar-aquarium-accordion"
+        className="bg-cyan-50/45 border border-cyan-200 rounded-2xl shadow-xs overflow-hidden transition-colors"
+      >
+        <button
+          type="button"
+          onClick={() => toggleSection('spacebar_aquarium')}
+          className="w-full p-4 sm:p-5 flex items-center justify-between gap-3 text-left bg-gradient-to-r from-cyan-50/90 to-white hover:bg-cyan-50 transition-colors"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+              <Waves className="w-5 h-5" />
+            </div>
+            <div className="flex items-center gap-2 min-w-0 flex-wrap">
+              <h2 className="text-sm sm:text-base font-bold text-slate-900 truncate">
+                Spacebar Water Pond & Fish
+              </h2>
+              <span
+                className={`px-2 py-0.5 rounded-lg text-[10px] font-bold shrink-0 ${
+                  effect.spacebarAquarium?.enabled
+                    ? 'bg-cyan-100 text-cyan-800'
+                    : 'bg-slate-100 text-slate-700'
+                }`}
+              >
+                {effect.spacebarAquarium?.enabled ? 'ON' : 'OFF'}
+              </span>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/80 border border-cyan-200/80 text-cyan-800 text-[11px] font-semibold shrink-0">
+            <span>{openSections.spacebar_aquarium ? 'Hide' : 'Show'}</span>
+            {openSections.spacebar_aquarium ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+          </div>
+        </button>
+
+        {openSections.spacebar_aquarium && (
+          <div className="p-4 sm:p-6 border-t border-cyan-100 bg-white/75">
+            <SpacebarAquariumSection
+              config={effect.spacebarAquarium}
+              onUpdateConfig={(next) => updateEffect({ spacebarAquarium: next })}
             />
           </div>
         )}

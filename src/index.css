@@ -1522,3 +1522,119 @@
 .animate-talgol-bg-starlight {
   animation: talgol-bg-starlight-drift 6.5s ease-in-out infinite;
 }
+
+/* Spacebar Aquarium & Living Pond Effects */
+@keyframes talgol-water-wave-a {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes talgol-water-wave-b {
+  0% {
+    transform: translateX(-50%);
+  }
+  100% {
+    transform: translateX(0%);
+  }
+}
+
+@keyframes talgol-swim-lr {
+  0% {
+    left: -18%;
+    transform: translateY(0px) scaleX(1);
+  }
+  25% {
+    transform: translateY(-2.5px) scaleX(1);
+  }
+  50% {
+    transform: translateY(1.5px) scaleX(1);
+  }
+  75% {
+    transform: translateY(-1.8px) scaleX(1);
+  }
+  100% {
+    left: 108%;
+    transform: translateY(0px) scaleX(1);
+  }
+}
+
+@keyframes talgol-swim-rl {
+  0% {
+    left: 108%;
+    transform: translateY(0px) scaleX(-1);
+  }
+  25% {
+    transform: translateY(2px) scaleX(-1);
+  }
+  50% {
+    transform: translateY(-2.5px) scaleX(-1);
+  }
+  75% {
+    transform: translateY(1.2px) scaleX(-1);
+  }
+  100% {
+    left: -18%;
+    transform: translateY(0px) scaleX(-1);
+  }
+}
+
+@keyframes talgol-bubble-rise {
+  0% {
+    transform: translateY(0px) scale(0.75);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.85;
+  }
+  80% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translateY(-44px) scale(1.18);
+    opacity: 0;
+  }
+}
+
+@keyframes talgol-fish-wag {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(10deg);
+  }
+}
+
+.talgol-water-wave-a {
+  animation: talgol-water-wave-a 4.2s linear infinite;
+  will-change: transform;
+}
+
+.talgol-water-wave-b {
+  animation: talgol-water-wave-b 6.1s linear infinite;
+  will-change: transform;
+}
+
+.talgol-swim-lr {
+  animation: talgol-swim-lr 6.2s linear infinite;
+  will-change: left, transform;
+}
+
+.talgol-swim-rl {
+  animation: talgol-swim-rl 6.8s linear infinite;
+  will-change: left, transform;
+}
+
+.talgol-bubble-rise {
+  animation: talgol-bubble-rise 3.2s ease-in infinite;
+  will-change: transform, opacity;
+}
+
+.talgol-fish-tail {
+  transform-origin: 9px 10px;
+  animation: talgol-fish-wag 0.45s ease-in-out infinite;
+}
+

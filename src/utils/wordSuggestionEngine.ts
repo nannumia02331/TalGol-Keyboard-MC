@@ -1,5 +1,14 @@
 import initSqlJs, { Database, SqlJsStatic } from 'sql.js';
 import { getNativeImeConnection } from './androidBridge';
+import {
+  filterUserDictionarySuggestions,
+  insertWordIntoStore,
+  loadUserDictionaryFromStorage,
+  normalizeDictLookupKey,
+  sanitizeDictionaryCandidate,
+  saveUserDictionaryToStorage,
+  UserDictionaryStore,
+} from './userDictionary';
 
 export type SuggestionLang = 'en' | 'bn';
 
@@ -29,6 +38,133 @@ const listeners = new Set<() => void>();
 
 const MAX_SUGGESTION_CACHE = 64;
 const suggestionQueryCache = new Map<string, string[]>();
+let userDictStore: UserDictionaryStore | null = null;
+
+function ensureUserDictLoaded(): UserDictionaryStore {
+  if (!userDictStore) {
+    userDictStore = loadUserDictionaryFromStorage();
+  }
+  return userDictStore;
+}
+
+export function getUserDictionaryWords(lang: SuggestionLang): string[] {
+  return ensureUserDictLoaded()[lang];
+}
+
+export function isWordInDictionarySync(lang: SuggestionLang, rawWord: string): boolean {
+  const clean = sanitizeDictionaryCandidate(rawWord, lang);
+  if (!clean) return true; // Do not prompt for ineligible tokens
+  const targetLang = clean.lang;
+  const lookupKey = normalizeDictLookupKey(clean.word, targetLang);
+  if (!lookupKey) return true;
+
+  // 1. Check local user dictionary first
+  const store = ensureUserDictLoaded();
+  if (store[targetLang].some((w) => normalizeDictLookupKey(w, targetLang) === lookupKey)) {
+    return true;
+  }
+
+  // 2. Check native Android SQLite database when inside IME WebView
+  const nativeConn = getNativeImeConnection();
+  if (nativeConn?.isWordInDictionary) {
+    try {
+      return Boolean(nativeConn.isWordInDictionary(targetLang, clean.word));
+    } catch {
+      // fall through to JS SQLite
+    }
+  }
+
+  // 3. Check loaded SQL.js database via primary word_lower index
+  const db = dbCache[targetLang];
+  if (db) {
+    try {
+      const stmt = db.prepare('SELECT 1 FROM words WHERE word_lower = ? LIMIT 1');
+      stmt.bind([lookupKey]);
+      const found = stmt.step();
+      stmt.free();
+      return found;
+    } catch {
+      return true;
+    }
+  }
+
+  // While DB is still warming up (~40ms), check quick fallback and avoid false prompts
+  void ensureSuggestionDbLoaded(targetLang);
+  return true;
+}
+
+export function addUserDictionaryWord(lang: SuggestionLang, rawWord: string): boolean {
+  const clean = sanitizeDictionaryCandidate(rawWord, lang);
+  if (!clean) return false;
+  const targetLang = clean.lang;
+
+  const current = ensureUserDictLoaded();
+  const { nextStore, added, word } = insertWordIntoStore(current, targetLang, clean.word);
+  let savedToNative = false;
+
+  const nativeConn = getNativeImeConnection();
+  if (nativeConn?.addUserWord && word) {
+    try {
+      savedToNative = Boolean(nativeConn.addUserWord(targetLang, word));
+    } catch {
+      savedToNative = false;
+    }
+  }
+
+  if (added) {
+    userDictStore = nextStore;
+    saveUserDictionaryToStorage(nextStore);
+    notifyDbReady();
+    return true;
+  }
+  if (savedToNative) {
+    notifyDbReady();
+    return true;
+  }
+  return false;
+}
+
+function mergeUserWordsIntoSuggestions(
+  lang: SuggestionLang,
+  typedWord: string,
+  baseResults: string[],
+  limit: number
+): string[] {
+  const trimmed = typedWord.trim();
+  if (!trimmed) return baseResults.slice(0, limit);
+  const store = ensureUserDictLoaded();
+  const matched = filterUserDictionarySuggestions(store[lang], lang, trimmed);
+  if (matched.length === 0) return baseResults.slice(0, limit);
+
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const qKey = normalizeDictLookupKey(trimmed, lang);
+
+  // Place exact user-word match first, then base results, then prefix user words
+  const push = (w: string) => {
+    const cased = applyTypedCase(w, trimmed, lang);
+    const key = normalizeDictLookupKey(cased, lang);
+    if (key && !seen.has(key)) {
+      seen.add(key);
+      out.push(cased);
+    }
+  };
+
+  for (const w of matched) {
+    if (normalizeDictLookupKey(w, lang) === qKey) {
+      push(w);
+    }
+  }
+  // Keep top exact DB match or user prefix matches right alongside
+  for (const w of matched) {
+    push(w);
+  }
+  for (const w of baseResults) {
+    push(w);
+    if (out.length >= limit) break;
+  }
+  return out.slice(0, limit);
+}
 
 export function clearSuggestionQueryCache(): void {
   suggestionQueryCache.clear();
@@ -369,7 +505,8 @@ export function queryWordSuggestionsSync(
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
-          return writeCache(parsed.filter((x): x is string => typeof x === 'string'));
+          const base = parsed.filter((x): x is string => typeof x === 'string');
+          return writeCache(mergeUserWordsIntoSuggestions(lang, typedWord, base, limit));
         }
       }
     } catch {
@@ -380,7 +517,8 @@ export function queryWordSuggestionsSync(
   // 2. Query SQL.js loaded English.db / bengali.db
   if (db) {
     try {
-      return writeCache(queryDatabaseDirect(db, lang, typedWord, effectiveGuessMissing, limit));
+      const base = queryDatabaseDirect(db, lang, typedWord, effectiveGuessMissing, limit);
+      return writeCache(mergeUserWordsIntoSuggestions(lang, typedWord, base, limit));
     } catch {
       // fallback below
     }
@@ -421,5 +559,5 @@ export function queryWordSuggestionsSync(
     .sort((a, b) => b.score - a.score)
     .map((x) => applyTypedCase(x.word, trimmed, lang));
 
-  return writeCache(scored.slice(0, limit));
+  return writeCache(mergeUserWordsIntoSuggestions(lang, typedWord, scored.slice(0, limit), limit));
 }

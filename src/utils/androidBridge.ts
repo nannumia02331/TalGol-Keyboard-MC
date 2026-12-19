@@ -48,6 +48,8 @@ export interface TalGolIMEConnectionBridge {
     guessMissingLetters: boolean,
     limit: number
   ) => string;
+  isWordInDictionary?: (lang: string, word: string) => boolean;
+  addUserWord?: (lang: string, word: string) => boolean;
   setFloatingBounds?: (
     floating: boolean,
     leftCss: number,

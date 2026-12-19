@@ -130,9 +130,22 @@ import {
 } from '../utils/soundEngine';
 import { extractTrailingTypedWordForMelody } from '../utils/spacebarMelody';
 import {
+  buildSamplePreviewPoints,
+  getSpacebarAquariumPreset,
+  KeyHopPoint,
+  mergeKeyHopTrailConfig,
+  mergeSpacebarAquariumConfig,
+} from '../utils/spacebarHopEffects';
+import { ActiveHopRun, KeyHopTrailOverlay } from './KeyHopTrailOverlay';
+import { SpacebarAquariumLayer } from './SpacebarAquariumLayer';
+import { extractTrailingWordCandidate } from '../utils/userDictionary';
+import {
+  addUserDictionaryWord,
+  isWordInDictionarySync,
   onSuggestionDbReady,
   preloadSuggestionDatabases,
   queryWordSuggestionsSync,
+  SuggestionLang,
 } from '../utils/wordSuggestionEngine';
 import {
   BuddyFunctionalReaction,
@@ -684,8 +697,20 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
   const [trailPoints, setTrailPoints] = useState<Array<{ x: number; y: number; t: number }>>([]);
   const [isPointerDownMatrix, setIsPointerDownMatrix] = useState(false);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [pendingAddWord, setPendingAddWord] = useState<{
+    word: string;
+    lang: SuggestionLang;
+  } | null>(null);
+  const resolvedLayoutLangRef = useRef<SuggestionLang>('en');
   const [melodyPulse, setMelodyPulse] = useState<{ count: number; nonce: number } | null>(null);
   const melodyPulseTimerRef = useRef<number | null>(null);
+  const pressedWordKeysRef = useRef<KeyHopPoint[]>([]);
+  const lastSpacebarPosRef = useRef<KeyHopPoint>({ xPct: 50, yPct: 86, label: 'space' });
+  const hopRunSeqRef = useRef(0);
+  const [activeHopRun, setActiveHopRun] = useState<ActiveHopRun | null>(null);
+  const [activePondJump, setActivePondJump] = useState<ActiveHopRun | null>(null);
+  const hopClearTimerRef = useRef<number | null>(null);
+  const pondClearTimerRef = useRef<number | null>(null);
   const [resizeInlineOpen, setResizeInlineOpen] = useState(false);
   const [dbReadyTick, setDbReadyTick] = useState(0);
   const matrixRef = useRef<HTMLDivElement | null>(null);
@@ -986,6 +1011,14 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
         window.clearTimeout(melodyPulseTimerRef.current);
         melodyPulseTimerRef.current = null;
       }
+      if (hopClearTimerRef.current) {
+        window.clearTimeout(hopClearTimerRef.current);
+        hopClearTimerRef.current = null;
+      }
+      if (pondClearTimerRef.current) {
+        window.clearTimeout(pondClearTimerRef.current);
+        pondClearTimerRef.current = null;
+      }
     };
   }, []);
 
@@ -1016,6 +1049,110 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
       return playedCount;
     },
     [effectiveSound, state.effect.spacebarMelody]
+  );
+
+  const clearPendingAddWord = useCallback(() => {
+    setPendingAddWord((curr) => (curr ? null : curr));
+  }, []);
+
+  const checkUnknownWordOnSpace = useCallback((beforeText: string): boolean => {
+    const candidate = extractTrailingWordCandidate(beforeText, resolvedLayoutLangRef.current);
+    if (candidate && !isWordInDictionarySync(candidate.lang, candidate.word)) {
+      setPendingAddWord(candidate);
+      return true;
+    }
+    setPendingAddWord((curr) => (curr ? null : curr));
+    return false;
+  }, []);
+
+  const triggerSpacebarHopEffects = useCallback(
+    (beforeText: string) => {
+      const hopCfg = mergeKeyHopTrailConfig(state.effect.keyHopTrail);
+      const pondCfg = mergeSpacebarAquariumConfig(state.effect.spacebarAquarium);
+      const shouldHop = hopCfg.enabled;
+      const shouldPondJump = pondCfg.enabled && pondCfg.jumpOnSpace;
+
+      const captured = pressedWordKeysRef.current.slice(-20);
+      pressedWordKeysRef.current = [];
+      if (!shouldHop && !shouldPondJump) return;
+
+      let points: KeyHopPoint[] = captured;
+      if (points.length === 0) {
+        const trailing = extractTrailingTypedWordForMelody(beforeText);
+        if (!trailing) return;
+        // Map typed characters to real layout key positions when available, else QWERTY preview coords
+        const chars = Array.from(trailing).slice(-14);
+        const mapped: KeyHopPoint[] = [];
+        const rows = activeLayout.rows;
+        const rowCount = Math.max(1, rows.length);
+        for (const ch of chars) {
+          let found: KeyHopPoint | null = null;
+          const lower = ch.toLowerCase();
+          for (let rIdx = 0; rIdx < rows.length; rIdx++) {
+            const keys = rows[rIdx].keys;
+            for (let kIdx = 0; kIdx < keys.length; kIdx++) {
+              const k = keys[kIdx];
+              const match =
+                k.singlePress?.toLowerCase() === lower ||
+                k.label?.toLowerCase() === lower ||
+                k.doublePress?.toLowerCase() === lower ||
+                k.shiftOutput?.toLowerCase() === lower;
+              if (match) {
+                found = {
+                  xPct: Math.max(5, Math.min(95, ((kIdx + 0.5) / Math.max(1, keys.length)) * 100)),
+                  yPct: Math.max(8, Math.min(88, ((rIdx + 0.5) / rowCount) * 86)),
+                  label: ch,
+                  keyId: k.id,
+                };
+                break;
+              }
+            }
+            if (found) break;
+          }
+          if (found) mapped.push(found);
+        }
+        points = mapped.length > 0 ? mapped : buildSamplePreviewPoints(trailing);
+      }
+      if (points.length === 0) return;
+
+      const spacePt = lastSpacebarPosRef.current;
+
+      if (shouldHop) {
+        hopRunSeqRef.current += 1;
+        setActiveHopRun({
+          id: hopRunSeqRef.current,
+          points,
+          variant: hopCfg.variant,
+          speed: hopCfg.speed,
+          size: hopCfg.size,
+        });
+        if (hopClearTimerRef.current) window.clearTimeout(hopClearTimerRef.current);
+        hopClearTimerRef.current = window.setTimeout(() => {
+          setActiveHopRun(null);
+          hopClearTimerRef.current = null;
+        }, 1050);
+      }
+
+      if (shouldPondJump) {
+        const pondPreset = getSpacebarAquariumPreset(pondCfg.variant);
+        hopRunSeqRef.current += 1;
+        setActivePondJump({
+          id: hopRunSeqRef.current,
+          startPoint: spacePt,
+          points,
+          variant: pondPreset.jumperVariant,
+          speed: 'fast',
+          size: pondCfg.size,
+          fishPalette: pondPreset.fishPalettes[hopRunSeqRef.current % pondPreset.fishPalettes.length],
+        });
+        if (pondClearTimerRef.current) window.clearTimeout(pondClearTimerRef.current);
+        pondClearTimerRef.current = window.setTimeout(() => {
+          setActivePondJump(null);
+          pondClearTimerRef.current = null;
+        }, 1050);
+      }
+    },
+    [activeLayout.rows, state.effect.keyHopTrail, state.effect.spacebarAquarium]
   );
 
   const triggerShowTransition = useCallback((playAudio: boolean) => {
@@ -1534,6 +1671,7 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
 
   const deleteOneChar = useCallback(
     (forward = false) => {
+      setPendingAddWord((curr) => (curr ? null : curr));
       const activeAiTarget = aiTypingModeRef.current;
       if (activeAiTarget !== 'none') {
         if (!forward) {
@@ -1853,6 +1991,7 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
         | 'macro'
         | 'layoutSwitcher'
     ) => {
+      setPendingAddWord((curr) => (curr ? null : curr));
       setActiveSubPanel('none');
       if (
         category === 'calculator' ||
@@ -1900,6 +2039,9 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
   const executeAction = useCallback(
     (action: LongPressAction, explicitTargetLayoutId?: string) => {
       if (action === 'None') return;
+      if (action !== 'Spacebar') {
+        setPendingAddWord((curr) => (curr ? null : curr));
+      }
       if (explicitTargetLayoutId) {
         const directLayout = state.layouts.find((l) => l.id === explicitTargetLayoutId);
         if (directLayout) {
@@ -1933,6 +2075,12 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
               ? nativeBefore
               : textRef.current.slice(0, cursorRef.current);
           triggerSpacebarWordMelody(beforeText);
+          triggerSpacebarHopEffects(beforeText);
+          if (state.settings.showSuggestionBar && activeSubPanel === 'none' && activeLayout.category !== 'calculator') {
+            checkUnknownWordOnSpace(beforeText);
+          } else {
+            clearPendingAddWord();
+          }
           insertStringAtCursor(' ');
           break;
         }
@@ -2413,6 +2561,9 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
     },
     [
       activeLayout,
+      activeSubPanel,
+      checkUnknownWordOnSpace,
+      clearPendingAddWord,
       clipboard,
       commitTextChange,
       cursor,
@@ -2430,8 +2581,10 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
       showToast,
       startVoiceInput,
       state.layouts,
+      state.settings.showSuggestionBar,
       switchLayoutByCategory,
       text,
+      triggerSpacebarHopEffects,
       triggerSpacebarWordMelody,
       undoStack,
     ]
@@ -2478,6 +2631,11 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
   const handleKeyTap = useCallback(
     (key: KeyboardKey) => {
       onSelectKeyForSizing?.(key.id);
+
+      // Immediately clear any pending add-word prompt as soon as user starts typing/acting
+      if (key.role !== 'space') {
+        clearPendingAddWord();
+      }
 
       // Auto-hide suggestion toolbar while typing non-space characters
       if (key.role !== 'space' && state.settings.hideToolsWhileTyping && toolsVisible && !isListening) {
@@ -2581,8 +2739,21 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
           const ctxSpace = resolveContextualKeyOutput(key, beforeText, activeLayout.charClasses, 1, false);
           spaceOutput = ctxSpace ? ctxSpace.output : null;
         }
+        const shouldPromptAddWord =
+          state.settings.showSuggestionBar &&
+          !isListening &&
+          activeSubPanel === 'none' &&
+          activeLayout.category !== 'calculator'
+            ? checkUnknownWordOnSpace(beforeText)
+            : (clearPendingAddWord(), false);
+        triggerSpacebarHopEffects(beforeText);
         insertStringAtCursor(spaceOutput ?? (key.singlePress || ' '));
-        if (state.settings.showSuggestionBar && !isListening && activeSubPanel === 'none') {
+        if (
+          state.settings.showSuggestionBar &&
+          !isListening &&
+          activeSubPanel === 'none' &&
+          !shouldPromptAddWord
+        ) {
           setToolsVisible(true);
         }
         return;
@@ -2864,7 +3035,10 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
       effectiveSound,
       insertStringAtCursor,
       triggerReactiveTypingBoost,
+      triggerSpacebarHopEffects,
       triggerSpacebarWordMelody,
+      checkUnknownWordOnSpace,
+      clearPendingAddWord,
     ]
   );
 
@@ -2973,6 +3147,26 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
         );
         computedPos = { xPct, yPct };
         lastPressedPosRef.current = computedPos;
+        if (key.role === 'space') {
+          lastSpacebarPosRef.current = { xPct, yPct, label: 'space', keyId: key.id };
+        } else if (key.role === 'backspace') {
+          pressedWordKeysRef.current.pop();
+        } else if (key.role === 'enter') {
+          pressedWordKeysRef.current = [];
+        } else if (
+          key.role === 'char' ||
+          (!key.role && (key.singlePress || key.label))
+        ) {
+          pressedWordKeysRef.current.push({
+            xPct,
+            yPct,
+            label: key.label || key.singlePress,
+            keyId: key.id,
+          });
+          if (pressedWordKeysRef.current.length > 20) {
+            pressedWordKeysRef.current.shift();
+          }
+        }
       }
     }
 
@@ -3323,6 +3517,7 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
     );
     return hasBangla ? 'bn' : 'en';
   }, [activeLayout]);
+  resolvedLayoutLangRef.current = resolvedLayoutLang;
 
   const currentTypedWord = useMemo(() => {
     if (activeSubPanel !== 'none' || activeLayout.category === 'calculator') {
@@ -3660,8 +3855,25 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
             ref={textareaRef}
             value={text}
             onChange={(e) => {
-              setText(e.target.value);
-              setCursor(e.target.selectionStart ?? e.target.value.length);
+              const nextVal = e.target.value;
+              const nextCaret = e.target.selectionStart ?? nextVal.length;
+              const prevVal = textRef.current;
+              const typedSingleSpace =
+                nextVal.length === prevVal.length + 1 &&
+                nextCaret > 0 &&
+                nextVal[nextCaret - 1] === ' ';
+              setText(nextVal);
+              setCursor(nextCaret);
+              if (
+                typedSingleSpace &&
+                state.settings.showSuggestionBar &&
+                activeSubPanel === 'none' &&
+                activeLayout.category !== 'calculator'
+              ) {
+                checkUnknownWordOnSpace(nextVal.slice(0, nextCaret - 1));
+              } else {
+                clearPendingAddWord();
+              }
             }}
             onSelect={(e) => {
               const target = e.currentTarget;
@@ -5254,6 +5466,61 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                       </button>
                     </div>
                   </div>
+                ) : pendingAddWord && activeSubPanel === 'none' && activeLayout.category !== 'calculator' ? (
+                  /* Non-blocking prompt to add unknown word after Spacebar (auto-vanishes on typing) */
+                  <div
+                    data-testid="add-word-prompt"
+                    className="flex items-center justify-start gap-2 w-full px-1 py-0.5 min-w-0"
+                  >
+                    <span
+                      data-testid="add-word-prompt-text"
+                      style={
+                        /[\u0980-\u09FF]/.test(pendingAddWord.word)
+                          ? bnSugFont
+                            ? { fontFamily: bnSugFont }
+                            : undefined
+                          : enSugFont
+                          ? { fontFamily: enSugFont }
+                          : undefined
+                      }
+                      className="px-2.5 py-0.5 rounded-full bg-white/95 text-slate-900 border border-slate-300/80 text-[12px] font-bold truncate max-w-[185px] shadow-2xs"
+                    >
+                      {pendingAddWord.word}
+                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        data-testid="add-word-confirm-btn"
+                        aria-label={`Add ${pendingAddWord.word} to dictionary`}
+                        title="Add to dictionary"
+                        onPointerDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                          const target = pendingAddWord;
+                          const added = addUserDictionaryWord(target.lang, target.word);
+                          setPendingAddWord(null);
+                          if (added) {
+                            showToast(`"${target.word}" যুক্ত হয়েছে`);
+                          }
+                        }}
+                        className="h-6 min-w-[32px] px-2.5 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white border border-emerald-200/80 shadow-xs flex items-center justify-center active:scale-95 transition-transform"
+                      >
+                        <Check className="w-3.5 h-3.5 stroke-[3]" />
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="add-word-dismiss-btn"
+                        aria-label="Dismiss add word prompt"
+                        title="Dismiss"
+                        onPointerDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                          setPendingAddWord(null);
+                        }}
+                        className="h-6 min-w-[32px] px-2.5 rounded-full bg-rose-500/90 hover:bg-rose-600 text-white border border-rose-200/80 shadow-xs flex items-center justify-center active:scale-95 transition-transform"
+                      >
+                        <X className="w-3.5 h-3.5 stroke-[2.8]" />
+                      </button>
+                    </div>
+                  </div>
                 ) : toolsVisible ? (
                   /* Revealed Tools Strip Ordered Dynamically by Settings */
                   <div className="flex items-center gap-1 min-w-max">
@@ -5886,6 +6153,7 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                           <button
                             type="button"
                             onClick={() => {
+                              clearPendingAddWord();
                               if (effectiveSound.enabled && effectiveSound.suggestionSoundId) {
                                 playBuiltInSound('pop', effectiveSound.volume / 100);
                               }
@@ -7126,6 +7394,16 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
               </div>
             )}
 
+            {/* Key Hop Trail Overlay (Football / Cricket / Water / Fire / Fish / Bird / Firework / etc.) */}
+            {activeHopRun && (
+              <KeyHopTrailOverlay run={activeHopRun} testId="key-hop-trail-overlay" />
+            )}
+
+            {/* Spacebar Aquarium Jumping Fish Overlay */}
+            {activePondJump && (
+              <KeyHopTrailOverlay run={activePondJump} testId="spacebar-pond-jump-overlay" />
+            )}
+
             {/* Whole-Keyboard Radial Wave, Circuit Trace & Matrix Scan Overlays */}
             {effectiveFxTiming.pressEffectEnabled && pressWaveOrigin && (() => {
               const waveFx = pressWaveOrigin.effect;
@@ -7712,6 +7990,11 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                             </span>
                           )}
 
+                          {/* Living Spacebar Water Pond & Swimming Colorful Fish */}
+                          {key.role === 'space' && state.effect.spacebarAquarium?.enabled && (
+                            <SpacebarAquariumLayer config={state.effect.spacebarAquarium} />
+                          )}
+
                           {/* Clipped Polygon Key Shape Outline (Folder Tab, Cyber Tab, Hex, Crystal Notch) */}
                           {keyShapePatch.polygonOutlinePoints && (
                             <svg
@@ -7842,7 +8125,24 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                                 ) : (shiftOnce || capsLock) && (key.shiftLabel || key.shiftOutput) && key.role === 'char' ? (
                                   <span>{key.shiftLabel || key.shiftOutput}</span>
                                 ) : key.label ? (
-                                  <span className="truncate">{key.label}</span>
+                                  <span
+                                    className={`truncate ${
+                                      key.role === 'space' && state.effect.spacebarAquarium?.enabled
+                                        ? 'drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)] font-bold'
+                                        : ''
+                                    }`}
+                                    style={
+                                      key.role === 'space' && state.effect.spacebarAquarium?.enabled
+                                        ? {
+                                            color: getSpacebarAquariumPreset(
+                                              state.effect.spacebarAquarium.variant
+                                            ).textColor,
+                                          }
+                                        : undefined
+                                    }
+                                  >
+                                    {key.label}
+                                  </span>
                                 ) : null}
                               </span>
                             </>
