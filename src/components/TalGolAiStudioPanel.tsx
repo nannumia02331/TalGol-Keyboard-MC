@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowUp,
@@ -13,6 +13,7 @@ import {
   FileText,
   Handshake,
   Heart,
+  Keyboard,
   Languages,
   Laugh,
   Lightbulb,
@@ -40,9 +41,18 @@ import {
   runAiStudioAction,
 } from '../utils/aiStudioEngine';
 
+export type AiTypingTarget = 'prompt' | 'chat';
+
 interface TalGolAiStudioPanelProps {
   currentText: string;
   smartFormattingEnabled: boolean;
+  promptValue?: string;
+  onPromptChange?: (value: string) => void;
+  chatValue?: string;
+  onChatChange?: (value: string) => void;
+  autoRunAction?: AiTypingTarget | null;
+  onAutoRunHandled?: () => void;
+  onRequestKeyboardTyping?: (target: AiTypingTarget) => void;
   onInsertText: (text: string) => void;
   onReplaceText: (text: string) => void;
   onStartVoiceAi: () => void;
@@ -177,6 +187,13 @@ const ActionGridTile: React.FC<{
 export const TalGolAiStudioPanel: React.FC<TalGolAiStudioPanelProps> = ({
   currentText,
   smartFormattingEnabled,
+  promptValue,
+  onPromptChange,
+  chatValue,
+  onChatChange,
+  autoRunAction,
+  onAutoRunHandled,
+  onRequestKeyboardTyping,
   onInsertText,
   onReplaceText,
   onStartVoiceAi,
@@ -186,12 +203,12 @@ export const TalGolAiStudioPanel: React.FC<TalGolAiStudioPanelProps> = ({
   onClose,
 }) => {
   const [view, setView] = useState<StudioView>('menu');
-  const [promptInput, setPromptInput] = useState('');
+  const [internalPrompt, setInternalPrompt] = useState('');
   const [selectedTone, setSelectedTone] = useState<ReplyTone>('Friendly');
   const [result, setResult] = useState<AiStudioResult | null>(null);
   const [selectedOutput, setSelectedOutput] = useState<string>('');
   const [copied, setCopied] = useState(false);
-  const [chatInput, setChatInput] = useState('');
+  const [internalChat, setInternalChat] = useState('');
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome',
@@ -199,6 +216,21 @@ export const TalGolAiStudioPanel: React.FC<TalGolAiStudioPanelProps> = ({
       text: 'হ্যালো! আমি TalGol AI। অনুবাদ, রিপ্লাই, ক্যাপশন বা যেকোনো প্রশ্নের উত্তর দিতে প্রস্তুত।',
     },
   ]);
+
+  const promptInputRef = useRef<HTMLInputElement | null>(null);
+  const chatInputRef = useRef<HTMLInputElement | null>(null);
+
+  const promptInput = promptValue !== undefined ? promptValue : internalPrompt;
+  const setPromptInput = (val: string) => {
+    if (onPromptChange) onPromptChange(val);
+    else setInternalPrompt(val);
+  };
+
+  const chatInput = chatValue !== undefined ? chatValue : internalChat;
+  const setChatInput = (val: string) => {
+    if (onChatChange) onChatChange(val);
+    else setInternalChat(val);
+  };
 
   const effectiveSourceText = promptInput.trim() || currentText.trim();
 
@@ -269,6 +301,25 @@ export const TalGolAiStudioPanel: React.FC<TalGolAiStudioPanelProps> = ({
     setChatInput('');
   };
 
+  useEffect(() => {
+    if (!autoRunAction) return;
+    if (autoRunAction === 'prompt') {
+      handlePromptGenerate();
+    } else if (autoRunAction === 'chat') {
+      setView('chat');
+      const msg = chatInput.trim();
+      if (msg) {
+        const userMsg: ChatMessage = { id: `u-${Date.now()}`, role: 'user', text: msg };
+        const aiReply = runAiStudioAction('ai_chat', msg, { tone: selectedTone });
+        const aiMsg: ChatMessage = { id: `a-${Date.now() + 1}`, role: 'ai', text: aiReply.output };
+        setChatMessages((prev) => [...prev, userMsg, aiMsg]);
+        setChatInput('');
+      }
+    }
+    onAutoRunHandled?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoRunAction]);
+
   const activeNavTab: 'tools' | 'reply' | 'chat' =
     view === 'reply_tones' ? 'reply' : view === 'chat' ? 'chat' : 'tools';
 
@@ -283,7 +334,7 @@ export const TalGolAiStudioPanel: React.FC<TalGolAiStudioPanelProps> = ({
     <div
       data-testid="talgol-ai-studio-panel"
       onPointerDown={(e) => e.stopPropagation()}
-      className="relative flex flex-col w-full h-full overflow-hidden p-2.5 select-none text-slate-900"
+      className="relative flex flex-col w-full h-full overflow-hidden p-2.5 text-slate-900"
       style={{
         background: 'linear-gradient(180deg, #F8FAFC 0%, #EEF2F7 100%)',
       }}
@@ -366,18 +417,37 @@ export const TalGolAiStudioPanel: React.FC<TalGolAiStudioPanelProps> = ({
       {view === 'menu' && (
         <div className="flex-1 min-h-0 flex flex-col justify-between gap-2">
           {/* Primary Command / Prompt Bar */}
-          <div className="flex items-center gap-1.5 pl-3 pr-1 py-1 rounded-xl bg-white border border-slate-200/90 focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-100 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all shrink-0">
+          <div className="flex items-center gap-1 pl-3 pr-1 py-1 rounded-xl bg-white border border-slate-200/90 focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-100 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all shrink-0">
             <input
+              ref={promptInputRef}
               type="text"
               data-testid="ai-prompt-input"
               value={promptInput}
               onChange={(e) => setPromptInput(e.target.value)}
+              onPointerDown={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+              onTouchStart={(e) => e.stopPropagation()}
+              onClick={() => promptInputRef.current?.focus()}
               onKeyDown={(e) => {
+                e.stopPropagation();
                 if (e.key === 'Enter') handlePromptGenerate();
               }}
+              onKeyUp={(e) => e.stopPropagation()}
               placeholder="আপনার লেখা বা নির্দেশ লিখুন..."
-              className="flex-1 min-w-0 bg-transparent text-[11.5px] font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none"
+              className="flex-1 min-w-0 bg-transparent text-[11.5px] font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none select-text touch-auto pointer-events-auto"
             />
+            {onRequestKeyboardTyping && (
+              <button
+                type="button"
+                data-testid="ai-open-kbd-btn"
+                onClick={() => onRequestKeyboardTyping('prompt')}
+                aria-label="Type with TalGol Keyboard"
+                title="TalGol কিবোর্ড দিয়ে লিখুন"
+                className="w-7 h-7 rounded-lg text-indigo-600 hover:bg-indigo-50 flex items-center justify-center shrink-0 active:scale-95 transition-all"
+              >
+                <Keyboard className="w-4 h-4" />
+              </button>
+            )}
             <button
               type="button"
               data-testid="ai-generate-btn"
@@ -661,17 +731,37 @@ export const TalGolAiStudioPanel: React.FC<TalGolAiStudioPanelProps> = ({
             ))}
           </div>
 
-          <div className="flex items-center gap-1.5 pl-3 pr-1 py-1 rounded-xl bg-white border border-slate-200/90 focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-100 shrink-0">
+          <div className="flex items-center gap-1 pl-3 pr-1 py-1 rounded-xl bg-white border border-slate-200/90 focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-100 shrink-0">
             <input
+              ref={chatInputRef}
               type="text"
+              data-testid="ai-chat-input"
               value={chatInput}
               onChange={(e) => setChatInput(e.target.value)}
+              onPointerDown={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+              onTouchStart={(e) => e.stopPropagation()}
+              onClick={() => chatInputRef.current?.focus()}
               onKeyDown={(e) => {
+                e.stopPropagation();
                 if (e.key === 'Enter') handleSendChat();
               }}
+              onKeyUp={(e) => e.stopPropagation()}
               placeholder="যেকোনো প্রশ্ন লিখুন..."
-              className="flex-1 min-w-0 bg-transparent text-[11px] font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none"
+              className="flex-1 min-w-0 bg-transparent text-[11px] font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none select-text touch-auto pointer-events-auto"
             />
+            {onRequestKeyboardTyping && (
+              <button
+                type="button"
+                data-testid="ai-open-chat-kbd-btn"
+                onClick={() => onRequestKeyboardTyping('chat')}
+                aria-label="Type chat with TalGol Keyboard"
+                title="TalGol কিবোর্ড দিয়ে লিখুন"
+                className="w-7 h-7 rounded-lg text-indigo-600 hover:bg-indigo-50 flex items-center justify-center shrink-0 active:scale-95 transition-all"
+              >
+                <Keyboard className="w-4 h-4" />
+              </button>
+            )}
             <button
               type="button"
               onClick={handleSendChat}

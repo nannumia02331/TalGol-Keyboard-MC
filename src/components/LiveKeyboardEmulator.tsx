@@ -1,5 +1,6 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowUp,
   Calculator,
   Check,
   ChevronDown,
@@ -102,7 +103,7 @@ import {
   formatCalculatorInput,
 } from '../utils/calculatorLogic';
 import { applySmartVoiceFormatting, mergeAiVoiceHubConfig } from '../utils/aiVoiceHub';
-import { TalGolAiStudioPanel } from './TalGolAiStudioPanel';
+import { AiTypingTarget, TalGolAiStudioPanel } from './TalGolAiStudioPanel';
 import { TalGolTaskMenuPanel } from './TalGolTaskMenuPanel';
 import {
   getEffectiveSuggestionToolOrder,
@@ -588,6 +589,17 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
     | 'ai_studio'
     | 'task_menu'
   >('none');
+  const [aiTypingMode, setAiTypingMode] = useState<'none' | AiTypingTarget>('none');
+  const aiTypingModeRef = useRef<'none' | AiTypingTarget>('none');
+  aiTypingModeRef.current = aiTypingMode;
+  const [aiPromptDraft, setAiPromptDraft] = useState('');
+  const [aiChatDraft, setAiChatDraft] = useState('');
+  const [aiAutoRunAction, setAiAutoRunAction] = useState<AiTypingTarget | null>(null);
+  useEffect(() => {
+    if (activeSubPanel !== 'ai_studio' && aiTypingMode !== 'none') {
+      setAiTypingMode('none');
+    }
+  }, [activeSubPanel, aiTypingMode]);
   const [emojiCategory, setEmojiCategory] = useState<EmojiCategoryId>('smileys');
   const [emojiSearch, setEmojiSearch] = useState('');
   const [emojiAllLimit, setEmojiAllLimit] = useState(140);
@@ -1380,6 +1392,26 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
 
   const insertStringAtCursor = useCallback(
     (str: string, replaceBeforeCount = 0, isVoice = false) => {
+      const activeAiTarget = aiTypingModeRef.current;
+      if (activeAiTarget !== 'none') {
+        if (str === '\n') {
+          setAiTypingMode('none');
+          setAiAutoRunAction(activeAiTarget);
+          return;
+        }
+        const applyChunk = (prev: string) => {
+          const base =
+            replaceBeforeCount > 0
+              ? prev.slice(0, Math.max(0, prev.length - replaceBeforeCount))
+              : prev;
+          return base + str;
+        };
+        if (activeAiTarget === 'prompt') setAiPromptDraft(applyChunk);
+        else setAiChatDraft(applyChunk);
+        if (!isVoice) triggerReactiveTypingBoost(false);
+        return;
+      }
+
       const curText = textRef.current;
       const curPos = cursorRef.current;
       const curAnchor = selectionAnchorRef.current;
@@ -1460,6 +1492,20 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
 
   const deleteOneChar = useCallback(
     (forward = false) => {
+      const activeAiTarget = aiTypingModeRef.current;
+      if (activeAiTarget !== 'none') {
+        if (!forward) {
+          const trimLast = (prev: string) => {
+            const chars = Array.from(prev);
+            chars.pop();
+            return chars.join('');
+          };
+          if (activeAiTarget === 'prompt') setAiPromptDraft(trimLast);
+          else setAiChatDraft(trimLast);
+        }
+        return;
+      }
+
       const curText = textRef.current;
       const curPos = cursorRef.current;
       const curAnchor = selectionAnchorRef.current;
@@ -3594,33 +3640,61 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
               <button
                 type="button"
                 onClick={() => {
-                  onUpdateState((prev) => ({
-                    ...prev,
-                    size: {
-                      ...prev.size,
-                      rowHeightPx: 48,
-                      keyWidthScale: 100,
-                      fontSizePx: 17,
-                    },
-                    layouts: prev.layouts.map((l) =>
-                      l.id === activeLayout.id
-                        ? {
-                            ...l,
-                            rows: l.rows.map((r) => {
-                              const { heightPx: _rh, ...rowRest } = r;
-                              return {
-                                ...rowRest,
-                                keys: r.keys.map((k) => {
-                                  if (k.heightPx === undefined) return k;
-                                  const { heightPx: _kh, ...keyRest } = k;
-                                  return keyRest;
-                                }),
-                              };
-                            }),
-                          }
-                        : l
-                    ),
-                  }));
+                  onUpdateState((prev) => {
+                    const nextPerLayout = { ...(prev.perLayoutSizes ?? {}) };
+                    if (nextPerLayout[activeLayout.id]) {
+                      const { fontSizePx: _fp, ...sizeRest } = nextPerLayout[activeLayout.id];
+                      if (Object.keys(sizeRest).length === 0) {
+                        delete nextPerLayout[activeLayout.id];
+                      } else {
+                        nextPerLayout[activeLayout.id] = sizeRest;
+                      }
+                    }
+                    return {
+                      ...prev,
+                      size: {
+                        ...prev.size,
+                        rowHeightPx: 48,
+                        keyWidthScale: 100,
+                        fontSizePx: 17,
+                      },
+                      perLayoutSizes: nextPerLayout,
+                      themes: prev.themes.map((t) => {
+                        if (t.id !== prev.activeThemeId) return t;
+                        const clearedPerKey = t.perKeyStyles
+                          ? Object.fromEntries(
+                              Object.entries(t.perKeyStyles).map(([kId, st]) => {
+                                const { fontSize: _f, ...rest } = st;
+                                return [kId, rest];
+                              })
+                            )
+                          : undefined;
+                        return {
+                          ...t,
+                          keyStyle: { ...t.keyStyle, fontSize: 17 },
+                          ...(clearedPerKey ? { perKeyStyles: clearedPerKey } : {}),
+                        };
+                      }),
+                      layouts: prev.layouts.map((l) =>
+                        l.id === activeLayout.id
+                          ? {
+                              ...l,
+                              rows: l.rows.map((r) => {
+                                const { heightPx: _rh, ...rowRest } = r;
+                                return {
+                                  ...rowRest,
+                                  keys: r.keys.map((k) => {
+                                    if (k.heightPx === undefined && k.fontSizePx === undefined) return k;
+                                    const { heightPx: _kh, fontSizePx: _kf, ...keyRest } = k;
+                                    return keyRest;
+                                  }),
+                                };
+                              }),
+                            }
+                          : l
+                      ),
+                    };
+                  });
                 }}
                 className="px-2 py-1 bg-white/10 hover:bg-white/20 text-slate-200 rounded-md font-medium flex items-center gap-1"
               >
@@ -3707,30 +3781,82 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
               />
             </div>
 
-            <div className="flex items-center gap-2">
-              <span className="w-20 text-slate-300 font-medium shrink-0">
-                Font: <strong className="text-white">{effectiveSize.fontSizePx}px</strong>
-              </span>
-              <input
-                type="range"
-                min={11}
-                max={24}
-                value={effectiveSize.fontSizePx}
-                onChange={(e) => {
-                  const nextFont = Number(e.target.value);
-                  onUpdateState((prev) => {
-                    const useSingle = Boolean(prev.perLayoutSizes?.[activeLayout.id]);
-                    return updateScopedSizeSettings(
-                      prev,
-                      useSingle ? 'single' : 'all',
-                      activeLayout.id,
-                      { fontSizePx: nextFont }
-                    );
-                  });
-                }}
-                className="flex-1 accent-amber-400"
-              />
-            </div>
+            {(() => {
+              const displayedFontPx = Math.max(
+                11,
+                Math.min(
+                  32,
+                  hasLayoutFontOverride
+                    ? effectiveSize.fontSizePx
+                    : activeTheme.keyStyle.fontSize ?? effectiveSize.fontSizePx
+                )
+              );
+              return (
+                <div className="flex items-center gap-2">
+                  <span className="w-20 text-slate-300 font-medium shrink-0">
+                    Font: <strong data-testid="resize-font-value" className="text-white">{displayedFontPx}px</strong>
+                  </span>
+                  <input
+                    type="range"
+                    data-testid="resize-font-slider"
+                    min={11}
+                    max={32}
+                    value={displayedFontPx}
+                    onChange={(e) => {
+                      const nextFont = Number(e.target.value);
+                      onUpdateState((prev) => {
+                        const useSingle = Boolean(prev.perLayoutSizes?.[activeLayout.id]);
+                        const next = updateScopedSizeSettings(
+                          prev,
+                          useSingle ? 'single' : 'all',
+                          activeLayout.id,
+                          { fontSizePx: nextFont }
+                        );
+                        if (useSingle) {
+                          return next;
+                        }
+                        return {
+                          ...next,
+                          themes: next.themes.map((t) => {
+                            if (t.id !== next.activeThemeId) return t;
+                            const nextPerKey = t.perKeyStyles
+                              ? Object.fromEntries(
+                                  Object.entries(t.perKeyStyles).map(([kId, st]) => {
+                                    if (st.fontSize === undefined) return [kId, st];
+                                    const { fontSize: _f, ...rest } = st;
+                                    return [kId, rest];
+                                  })
+                                )
+                              : undefined;
+                            return {
+                              ...t,
+                              keyStyle: { ...t.keyStyle, fontSize: nextFont },
+                              ...(nextPerKey ? { perKeyStyles: nextPerKey } : {}),
+                            };
+                          }),
+                          layouts: next.layouts.map((l) =>
+                            l.id === activeLayout.id
+                              ? {
+                                  ...l,
+                                  rows: l.rows.map((r) => ({
+                                    ...r,
+                                    keys: r.keys.map((k) => {
+                                      if (k.fontSizePx === undefined) return k;
+                                      const { fontSizePx: _kf, ...rest } = k;
+                                      return rest;
+                                    }),
+                                  })),
+                                }
+                              : l
+                          ),
+                        };
+                      });
+                    }}
+                    className="flex-1 accent-amber-400"
+                  />
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}
@@ -4534,6 +4660,75 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
               </div>
               );
             })()}
+
+            {/* Compact TalGol AI Typing Bar when user types inside AI menu using TalGol Keyboard */}
+            {activeSubPanel === 'ai_studio' && aiTypingMode !== 'none' && (
+              <div
+                data-testid="ai-kbd-typing-bar"
+                onPointerDown={(e) => e.stopPropagation()}
+                className="relative z-20 flex items-center gap-1.5 px-2.5 py-1.5 bg-[#F8FAFC] border-b border-slate-200/90 text-slate-900 shadow-sm"
+              >
+                <button
+                  type="button"
+                  data-testid="ai-kbd-back-btn"
+                  onClick={() => setAiTypingMode('none')}
+                  aria-label="Back to AI menu"
+                  className="h-7 px-2 rounded-lg bg-white border border-slate-200 text-slate-700 text-[10.5px] font-semibold flex items-center gap-1 shrink-0 active:scale-95"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  <span>AI</span>
+                </button>
+                <input
+                  type="text"
+                  data-testid="ai-kbd-typing-input"
+                  value={aiTypingMode === 'prompt' ? aiPromptDraft : aiChatDraft}
+                  onChange={(e) =>
+                    aiTypingMode === 'prompt'
+                      ? setAiPromptDraft(e.target.value)
+                      : setAiChatDraft(e.target.value)
+                  }
+                  onKeyDown={(e) => {
+                    e.stopPropagation();
+                    if (e.key === 'Enter') {
+                      const target = aiTypingMode;
+                      setAiTypingMode('none');
+                      setAiAutoRunAction(target);
+                    }
+                  }}
+                  placeholder={
+                    aiTypingMode === 'prompt'
+                      ? 'কিবোর্ডে আপনার AI নির্দেশ লিখুন...'
+                      : 'কিবোর্ডে আপনার প্রশ্ন লিখুন...'
+                  }
+                  className="flex-1 min-w-0 h-7 px-2.5 rounded-lg bg-white border border-indigo-300 text-[11.5px] font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-100 select-text touch-auto"
+                />
+                {(aiTypingMode === 'prompt' ? aiPromptDraft : aiChatDraft).length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      aiTypingMode === 'prompt' ? setAiPromptDraft('') : setAiChatDraft('')
+                    }
+                    aria-label="Clear AI input"
+                    className="w-7 h-7 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 flex items-center justify-center shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  data-testid="ai-kbd-run-btn"
+                  onClick={() => {
+                    const target = aiTypingMode;
+                    setAiTypingMode('none');
+                    setAiAutoRunAction(target);
+                  }}
+                  className="h-7 px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[10.5px] font-semibold flex items-center gap-1 shrink-0 active:scale-95"
+                >
+                  <span>{aiTypingMode === 'prompt' ? 'Run' : 'Send'}</span>
+                  <ArrowUp className="w-3 h-3 stroke-[2.5]" />
+                </button>
+              </div>
+            )}
 
             {/* Suggestion Bar */}
             {state.settings.showSuggestionBar && activeSubPanel !== 'ai_studio' && activeSubPanel !== 'task_menu' && (() => {
@@ -5815,7 +6010,8 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                       : '0 4px 12px rgba(2,6,23,0.12)',
                   }
                 : {}),
-              ...(activeSubPanel === 'ai_studio' || activeSubPanel === 'task_menu'
+              ...((activeSubPanel === 'ai_studio' && aiTypingMode === 'none') ||
+              activeSubPanel === 'task_menu'
                 ? { minHeight: '286px' }
                 : {}),
             }}
@@ -5975,7 +6171,8 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
             )}
 
             {/* Themed Overlay Sub-Panel (Emoji, Clipboard, Shortcuts, Layout Picker, IME Picker) */}
-            {activeSubPanel !== 'none' && (() => {
+            {activeSubPanel !== 'none' &&
+              !(activeSubPanel === 'ai_studio' && aiTypingMode !== 'none') && (() => {
               const ks = activeTheme.keyStyle;
               const isNeonTheme = activeTheme.themeVariant === 'neon_rgb_edge';
               const panelRadius = Math.max(8, Math.min(18, ks.cornerRadius || 10));
@@ -6156,6 +6353,13 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                   {activeSubPanel === 'task_menu' ? (
                     <div className="relative z-10 flex-1 min-h-0 flex flex-col">
                       <TalGolTaskMenuPanel
+                        order={state.settings.taskMenuOrder}
+                        onReorder={(nextOrder) =>
+                          onUpdateState((prev) => ({
+                            ...prev,
+                            settings: { ...prev.settings, taskMenuOrder: nextOrder },
+                          }))
+                        }
                         onSelectLayout={(cat) => {
                           switchLayoutByCategory(cat);
                           setActiveSubPanel('none');
@@ -6169,22 +6373,35 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                     <div className="relative z-10 flex-1 min-h-0 flex flex-col">
                       <TalGolAiStudioPanel
                         currentText={text}
+                        promptValue={aiPromptDraft}
+                        onPromptChange={setAiPromptDraft}
+                        chatValue={aiChatDraft}
+                        onChatChange={setAiChatDraft}
+                        autoRunAction={aiAutoRunAction}
+                        onAutoRunHandled={() => setAiAutoRunAction(null)}
+                        onRequestKeyboardTyping={(target) => setAiTypingMode(target)}
                         smartFormattingEnabled={Boolean(
                           mergeAiVoiceHubConfig(state.settings.aiVoiceHub).smartFormatting
                         )}
                         onInsertText={(val) => {
                           insertStringAtCursor(val);
                           setActiveSubPanel('none');
+                          setAiTypingMode('none');
                         }}
                         onReplaceText={(val) => {
                           commitTextChange(val, val.length);
                           setActiveSubPanel('none');
+                          setAiTypingMode('none');
                         }}
                         onStartVoiceAi={() => {
                           setActiveSubPanel('none');
+                          setAiTypingMode('none');
                           startVoiceInput();
                         }}
-                        onOpenEmoji={() => setActiveSubPanel('emoji')}
+                        onOpenEmoji={() => {
+                          setAiTypingMode('none');
+                          setActiveSubPanel('emoji');
+                        }}
                         onToggleSmartFormatting={() =>
                           onUpdateState((prev) => {
                             const hub = mergeAiVoiceHubConfig(prev.settings.aiVoiceHub);
@@ -6202,9 +6419,13 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                         }
                         onOpenAiVoiceHub={() => {
                           setActiveSubPanel('none');
+                          setAiTypingMode('none');
                           onNavigateTab('desk_buddy');
                         }}
-                        onClose={() => setActiveSubPanel('none')}
+                        onClose={() => {
+                          setAiTypingMode('none');
+                          setActiveSubPanel('none');
+                        }}
                       />
                     </div>
                   ) : activeSubPanel === 'clipboard' ? (

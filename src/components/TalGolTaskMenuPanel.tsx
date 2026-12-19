@@ -1,6 +1,12 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronRight, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowUpDown, Check, ChevronRight, GripVertical, RotateCcw, X } from 'lucide-react';
 import { HomeTab } from '../types/keyboard';
+import {
+  DEFAULT_TASK_MENU_ORDER,
+  isTaskMenuOrderCustomized,
+  moveTaskMenuItem,
+  normalizeTaskMenuOrder,
+} from '../utils/taskMenuOrder';
 
 export type TaskMenuActionId =
   | 'numpad'
@@ -24,6 +30,8 @@ export type TaskMenuActionId =
   | 'desk_buddy';
 
 interface TalGolTaskMenuPanelProps {
+  order?: string[];
+  onReorder?: (nextOrder: string[]) => void;
   onSelectLayout: (
     cat: 'numpad' | 'numpadBengali' | 'symbol' | 'symbol2' | 'calculator' | 'edit' | 'edit2'
   ) => void;
@@ -384,7 +392,11 @@ const TASK_ITEMS: TaskItemConfig[] = [
   },
 ];
 
+const TASK_ITEM_MAP = new Map<string, TaskItemConfig>(TASK_ITEMS.map((item) => [item.id, item]));
+
 export const TalGolTaskMenuPanel: React.FC<TalGolTaskMenuPanelProps> = ({
+  order,
+  onReorder,
   onSelectLayout,
   onOpenSubPanel,
   onNavigateTab,
@@ -392,6 +404,34 @@ export const TalGolTaskMenuPanel: React.FC<TalGolTaskMenuPanelProps> = ({
 }) => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [scrollThumb, setScrollThumb] = useState({ heightPct: 36, topPct: 0 });
+  const [reorderMode, setReorderMode] = useState(false);
+  const [localOrder, setLocalOrder] = useState<string[]>(() => normalizeTaskMenuOrder(order));
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+
+  const localOrderRef = useRef<string[]>(localOrder);
+  localOrderRef.current = localOrder;
+  const draggingIdRef = useRef<string | null>(null);
+  const dragMovedRef = useRef(false);
+  const longPressTimerRef = useRef<number | null>(null);
+  const pointerStartRef = useRef<{ x: number; y: number; id: string } | null>(null);
+  const activePointerIdRef = useRef<number | null>(null);
+  const lastTargetRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!draggingIdRef.current) {
+      setLocalOrder(normalizeTaskMenuOrder(order));
+    }
+  }, [order]);
+
+  const orderedItems = useMemo(
+    () =>
+      localOrder
+        .map((id) => TASK_ITEM_MAP.get(id))
+        .filter((item): item is TaskItemConfig => Boolean(item)),
+    [localOrder]
+  );
+
+  const isCustomized = useMemo(() => isTaskMenuOrderCustomized(localOrder), [localOrder]);
 
   const updateThumb = useCallback(() => {
     const el = scrollRef.current;
@@ -411,7 +451,134 @@ export const TalGolTaskMenuPanel: React.FC<TalGolTaskMenuPanelProps> = ({
     updateThumb();
     window.addEventListener('resize', updateThumb);
     return () => window.removeEventListener('resize', updateThumb);
-  }, [updateThumb]);
+  }, [updateThumb, orderedItems.length]);
+
+  const clearLongPress = useCallback(() => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  }, []);
+
+  const beginDrag = useCallback((id: string) => {
+    draggingIdRef.current = id;
+    dragMovedRef.current = true;
+    lastTargetRef.current = id;
+    setDraggingId(id);
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      try {
+        navigator.vibrate(14);
+      } catch {
+        // Ignore unsupported vibration
+      }
+    }
+  }, []);
+
+  const endDrag = useCallback(() => {
+    clearLongPress();
+    pointerStartRef.current = null;
+    activePointerIdRef.current = null;
+    lastTargetRef.current = null;
+    if (draggingIdRef.current) {
+      draggingIdRef.current = null;
+      setDraggingId(null);
+      const next = [...localOrderRef.current];
+      onReorder?.(next);
+      window.setTimeout(() => {
+        dragMovedRef.current = false;
+      }, 60);
+    }
+  }, [clearLongPress, onReorder]);
+
+  useEffect(() => {
+    const handleGlobalMove = (e: PointerEvent) => {
+      if (activePointerIdRef.current !== null && e.pointerId !== activePointerIdRef.current) return;
+      const start = pointerStartRef.current;
+
+      if (!draggingIdRef.current && start && longPressTimerRef.current !== null) {
+        const dx = Math.abs(e.clientX - start.x);
+        const dy = Math.abs(e.clientY - start.y);
+        if (dx > 8 || dy > 8) {
+          clearLongPress();
+          pointerStartRef.current = null;
+          activePointerIdRef.current = null;
+        }
+        return;
+      }
+
+      const activeDragId = draggingIdRef.current;
+      if (!activeDragId) return;
+
+      e.preventDefault();
+
+      // Gentle auto-scroll when dragging near top or bottom edges
+      const scroller = scrollRef.current;
+      if (scroller) {
+        const rect = scroller.getBoundingClientRect();
+        if (e.clientY < rect.top + 36) {
+          scroller.scrollTop = Math.max(0, scroller.scrollTop - 8);
+        } else if (e.clientY > rect.bottom - 36) {
+          scroller.scrollTop = scroller.scrollTop + 8;
+        }
+      }
+
+      const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+      const targetBtn = el?.closest('[data-task-id]') as HTMLElement | null;
+      const targetId = targetBtn?.dataset.taskId;
+      if (!targetId || targetId === activeDragId || targetId === lastTargetRef.current) {
+        return;
+      }
+      lastTargetRef.current = targetId;
+      const next = moveTaskMenuItem(localOrderRef.current, activeDragId, targetId);
+      if (next !== localOrderRef.current) {
+        localOrderRef.current = next;
+        setLocalOrder(next);
+      }
+    };
+
+    const handleGlobalUp = () => {
+      endDrag();
+    };
+
+    window.addEventListener('pointermove', handleGlobalMove, { passive: false });
+    window.addEventListener('pointerup', handleGlobalUp);
+    window.addEventListener('pointercancel', handleGlobalUp);
+    return () => {
+      window.removeEventListener('pointermove', handleGlobalMove);
+      window.removeEventListener('pointerup', handleGlobalUp);
+      window.removeEventListener('pointercancel', handleGlobalUp);
+      clearLongPress();
+    };
+  }, [clearLongPress, endDrag]);
+
+  const handleTilePointerDown = (e: React.PointerEvent<HTMLButtonElement>, id: string) => {
+    e.stopPropagation();
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    activePointerIdRef.current = e.pointerId;
+    pointerStartRef.current = { x: e.clientX, y: e.clientY, id };
+
+    if (reorderMode) {
+      dragMovedRef.current = false;
+      beginDrag(id);
+      return;
+    }
+
+    clearLongPress();
+    dragMovedRef.current = false;
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressTimerRef.current = null;
+      if (pointerStartRef.current?.id === id) {
+        beginDrag(id);
+      }
+    }, 220);
+  };
+
+  const handleResetOrder = () => {
+    const def = [...DEFAULT_TASK_MENU_ORDER];
+    localOrderRef.current = def;
+    setLocalOrder(def);
+    onReorder?.(def);
+  };
 
   const handleAction = (id: TaskMenuActionId) => {
     switch (id) {
@@ -495,20 +662,59 @@ export const TalGolTaskMenuPanel: React.FC<TalGolTaskMenuPanelProps> = ({
           'linear-gradient(180deg, #E8F3FF 0%, #EDE9FE 50%, #E0F2FE 100%)',
       }}
     >
-      {/* Slim Header Bar: prevents Close button from overlapping right-column pills */}
-      <div className="flex items-center justify-between pb-1.5 px-0.5 shrink-0">
-        <span className="text-[11px] font-extrabold text-indigo-950/80 tracking-tight leading-none">
-          Quick Tasks
-        </span>
-        <button
-          type="button"
-          data-testid="task-menu-close-btn"
-          onClick={onClose}
-          aria-label="Close Task Menu"
-          className="w-6 h-5 rounded-full bg-white/95 hover:bg-white border border-indigo-300 text-slate-800 flex items-center justify-center shadow-xs active:scale-90 transition-transform"
-        >
-          <X className="w-3.5 h-3.5 stroke-[2.5]" />
-        </button>
+      {/* Slim Header Bar: Reorder/Reset controls + Close button */}
+      <div className="flex items-center justify-between gap-2 pb-1.5 px-0.5 shrink-0">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span className="text-[11px] font-extrabold text-indigo-950/85 tracking-tight leading-none whitespace-nowrap">
+            {reorderMode ? 'Drag to reorder' : 'Quick Tasks'}
+          </span>
+          {reorderMode && isCustomized && (
+            <button
+              type="button"
+              data-testid="task-menu-reset-order-btn"
+              onClick={handleResetOrder}
+              title="Reset order"
+              className="h-5 px-1.5 rounded-full bg-white/90 hover:bg-white border border-indigo-200 text-indigo-700 text-[9.5px] font-bold flex items-center gap-0.5 shadow-2xs active:scale-95 transition-transform whitespace-nowrap"
+            >
+              <RotateCcw className="w-2.5 h-2.5" />
+              <span>Reset</span>
+            </button>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            data-testid="task-menu-reorder-btn"
+            onClick={() => setReorderMode((v) => !v)}
+            className={`h-5 px-2 rounded-full border text-[9.5px] font-bold flex items-center gap-1 shadow-xs active:scale-95 transition-all whitespace-nowrap ${
+              reorderMode
+                ? 'bg-indigo-600 border-indigo-700 text-white'
+                : 'bg-white/95 hover:bg-white border-indigo-300 text-indigo-800'
+            }`}
+          >
+            {reorderMode ? (
+              <>
+                <Check className="w-2.5 h-2.5 stroke-[3]" />
+                <span>Done</span>
+              </>
+            ) : (
+              <>
+                <ArrowUpDown className="w-2.5 h-2.5 stroke-[2.5]" />
+                <span>Reorder</span>
+              </>
+            )}
+          </button>
+          <button
+            type="button"
+            data-testid="task-menu-close-btn"
+            onClick={onClose}
+            aria-label="Close Task Menu"
+            className="w-6 h-5 rounded-full bg-white/95 hover:bg-white border border-indigo-300 text-slate-800 flex items-center justify-center shadow-xs active:scale-90 transition-transform"
+          >
+            <X className="w-3.5 h-3.5 stroke-[2.5]" />
+          </button>
+        </div>
       </div>
 
       {/* Main Row: Vertically Scrollable Grid + Glossy Scrollbar Rail */}
@@ -518,52 +724,75 @@ export const TalGolTaskMenuPanel: React.FC<TalGolTaskMenuPanelProps> = ({
           ref={scrollRef}
           onScroll={updateThumb}
           data-testid="task-menu-scroll"
-          className="flex-1 min-w-0 h-full overflow-y-auto no-scrollbar overscroll-y-contain touch-pan-y pr-2 pb-1.5 pt-0.5"
+          className={`flex-1 min-w-0 h-full overflow-y-auto no-scrollbar overscroll-y-contain pr-2 pb-1.5 pt-0.5 ${
+            draggingId ? 'touch-none' : 'touch-pan-y'
+          }`}
           style={{ WebkitOverflowScrolling: 'touch' }}
         >
           <div className="grid grid-cols-2 gap-x-2 gap-y-2 pb-1">
-            {TASK_ITEMS.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                data-testid={`task-btn-${item.id}`}
-                onClick={() => handleAction(item.id)}
-                style={{
-                  background: item.gradient,
-                  borderColor: item.border,
-                  boxShadow: item.shadow,
-                }}
-                className={`relative rounded-full border-[1.8px] flex items-center gap-2 px-2.5 text-left transition-transform active:translate-y-0.5 active:brightness-95 ${
-                  item.fullWidth
-                    ? 'col-span-2 h-[46px] mt-1 pl-3 pr-3.5 overflow-visible'
-                    : 'h-[43px] overflow-hidden'
-                }`}
-              >
-                {/* Glossy top highlight sheen */}
-                <span className="pointer-events-none absolute inset-x-3 top-0.5 h-3 rounded-full bg-white/50 blur-[1px]" />
-
-                <span className="relative z-10 flex items-center justify-center shrink-0">
-                  {item.icon}
-                </span>
-
-                <span
-                  className={`relative z-10 flex-1 min-w-0 font-extrabold text-[#0F172A] tracking-tight ${
+            {orderedItems.map((item) => {
+              const isDragging = draggingId === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  data-task-id={item.id}
+                  data-testid={`task-btn-${item.id}`}
+                  onPointerDown={(e) => handleTilePointerDown(e, item.id)}
+                  onContextMenu={(e) => {
+                    if (reorderMode || draggingId) e.preventDefault();
+                  }}
+                  onClick={() => {
+                    if (dragMovedRef.current || reorderMode) return;
+                    handleAction(item.id);
+                  }}
+                  style={{
+                    background: item.gradient,
+                    borderColor: isDragging ? '#312E81' : item.border,
+                    boxShadow: isDragging
+                      ? '0 10px 20px rgba(49,46,129,0.38), inset 0 2px 2px rgba(255,255,255,0.9)'
+                      : item.shadow,
+                  }}
+                  className={`relative rounded-full border-[1.8px] flex items-center gap-2 px-2.5 text-left transition-transform ${
+                    reorderMode ? 'cursor-grab active:cursor-grabbing touch-none ring-1 ring-indigo-500/40' : ''
+                  } ${isDragging ? 'scale-[1.04] z-30 opacity-95' : 'active:translate-y-0.5 active:brightness-95'} ${
                     item.fullWidth
-                      ? 'text-[14px] text-center pr-2'
-                      : item.twoLine
-                      ? 'text-[11px] leading-[1.12]'
-                      : 'text-[12.5px] leading-none truncate'
+                      ? 'col-span-2 h-[46px] mt-1 pl-3 pr-3.5 overflow-visible'
+                      : 'h-[43px] overflow-hidden'
                   }`}
                 >
-                  {item.label}
-                </span>
+                  {/* Glossy top highlight sheen */}
+                  <span className="pointer-events-none absolute inset-x-3 top-0.5 h-3 rounded-full bg-white/50 blur-[1px]" />
 
-                <ChevronRight
-                  className="relative z-10 w-4 h-4 shrink-0 stroke-[3]"
-                  style={{ color: item.chevronColor }}
-                />
-              </button>
-            ))}
+                  <span className="relative z-10 flex items-center justify-center shrink-0">
+                    {item.icon}
+                  </span>
+
+                  <span
+                    className={`relative z-10 flex-1 min-w-0 font-extrabold text-[#0F172A] tracking-tight ${
+                      item.fullWidth
+                        ? 'text-[14px] text-center pr-2'
+                        : item.twoLine
+                        ? 'text-[11px] leading-[1.12]'
+                        : 'text-[12.5px] leading-none truncate'
+                    }`}
+                  >
+                    {item.label}
+                  </span>
+
+                  {reorderMode ? (
+                    <GripVertical
+                      className="relative z-10 w-4 h-4 shrink-0 text-slate-900/75"
+                    />
+                  ) : (
+                    <ChevronRight
+                      className="relative z-10 w-4 h-4 shrink-0 stroke-[3]"
+                      style={{ color: item.chevronColor }}
+                    />
+                  )}
+                </button>
+              );
+            })}
           </div>
         </div>
 

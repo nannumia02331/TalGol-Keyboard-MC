@@ -1389,6 +1389,7 @@ export interface AppSettings {
   keyboardGesturesEnabled?: boolean;
   keyboardGestures?: KeyGestureBinding[];
   suggestionToolOrder?: SuggestionToolId[];
+  taskMenuOrder?: string[];
   hiddenSuggestionTools?: string[];
   customSuggestionTools?: CustomSuggestionToolItem[];
   emojiFontPreset?: EmojiFontPreset;
