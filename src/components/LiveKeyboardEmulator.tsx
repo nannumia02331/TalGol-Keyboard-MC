@@ -130,6 +130,13 @@ import {
 } from '../utils/soundEngine';
 import { extractTrailingTypedWordForMelody } from '../utils/spacebarMelody';
 import {
+  getNextLanguageLayout,
+  isMainLanguageLayout,
+  loadLastLanguageLayoutId,
+  resolvePreferredMainLayoutId,
+  saveLastLanguageLayoutId,
+} from '../utils/languageLayoutSwitch';
+import {
   buildSamplePreviewPoints,
   getSpacebarAquariumPreset,
   KeyHopPoint,
@@ -589,6 +596,13 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
   const [currentLayoutId, setCurrentLayoutId] = useState<string>(
     activePreviewLayoutId || state.settings.defaultLayouts.main
   );
+  const lastLanguageLayoutIdRef = useRef<string>(
+    resolvePreferredMainLayoutId(
+      state.layouts,
+      loadLastLanguageLayoutId(),
+      state.settings.defaultLayouts.main
+    )
+  );
   const [shiftOnce, setShiftOnce] = useState(false);
   const [capsLock, setCapsLock] = useState(false);
   const [keyboardHidden, setKeyboardHidden] = useState(false);
@@ -948,10 +962,10 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
   }, [sugBarBuddyConfig.buddyPosition, sugBarBuddyConfig.buddyPositionChangeSec]);
 
   useEffect(() => {
-    if (activePreviewLayoutId) {
+    if (activePreviewLayoutId && state.layouts.some((l) => l.id === activePreviewLayoutId)) {
       setCurrentLayoutId(activePreviewLayoutId);
     }
-  }, [activePreviewLayoutId]);
+  }, [activePreviewLayoutId, state.layouts]);
 
   const activeLayout: KeyboardLayout = useMemo(() => {
     return (
@@ -960,6 +974,12 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
       state.layouts[0]
     );
   }, [state.layouts, currentLayoutId, state.settings.defaultLayouts.main]);
+
+  useEffect(() => {
+    if (isMainLanguageLayout(activeLayout)) {
+      lastLanguageLayoutIdRef.current = activeLayout.id;
+    }
+  }, [activeLayout]);
 
   const effectiveSize = useMemo(
     () => resolveLayoutSizeSettings(state, activeLayout.id),
@@ -2005,7 +2025,13 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
         setToolsVisible(false);
       }
       const targetId =
-        category === 'layoutSwitcher'
+        category === 'main'
+          ? resolvePreferredMainLayoutId(
+              state.layouts,
+              lastLanguageLayoutIdRef.current || loadLastLanguageLayoutId(),
+              state.settings.defaultLayouts.main
+            )
+          : category === 'layoutSwitcher'
           ? state.settings.defaultLayouts.themeSwitcher ||
             state.settings.defaultLayouts.layoutSwitcher
           : category === 'numpadBengali'
@@ -2045,6 +2071,10 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
       if (explicitTargetLayoutId) {
         const directLayout = state.layouts.find((l) => l.id === explicitTargetLayoutId);
         if (directLayout) {
+          if (isMainLanguageLayout(directLayout)) {
+            lastLanguageLayoutIdRef.current = directLayout.id;
+            saveLastLanguageLayoutId(directLayout.id);
+          }
           setActiveSubPanel('none');
           setCurrentLayoutId(directLayout.id);
           onChangeActivePreviewLayout?.(directLayout.id);
@@ -2501,10 +2531,15 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
           setResizeInlineOpen((r) => !r);
           break;
         case 'SWITCH_NEXT_LANG': {
-          const mainLayouts = state.layouts.filter((l) => l.category === 'custom');
-          if (mainLayouts.length > 0) {
-            const idx = mainLayouts.findIndex((l) => l.id === activeLayout.id);
-            const next = mainLayouts[(idx + 1) % mainLayouts.length];
+          const next = getNextLanguageLayout(state.layouts, activeLayout.id, {
+            savedLastLangId: lastLanguageLayoutIdRef.current || loadLastLanguageLayoutId(),
+            preferredDefaultMainId: state.settings.defaultLayouts.main,
+          });
+          if (next) {
+            if (isMainLanguageLayout(next)) {
+              lastLanguageLayoutIdRef.current = next.id;
+              saveLastLanguageLayoutId(next.id);
+            }
             setCurrentLayoutId(next.id);
             onChangeActivePreviewLayout?.(next.id);
             showToast(`Switched to ${next.name}`);
@@ -2512,13 +2547,18 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
           break;
         }
         case 'Lang globe': {
-          if (activeLayout.category !== 'custom') {
+          if (!isMainLanguageLayout(activeLayout)) {
             switchLayoutByCategory('main');
           } else {
-            const mainLayouts = state.layouts.filter((l) => l.category === 'custom');
-            if (mainLayouts.length > 0) {
-              const idx = mainLayouts.findIndex((l) => l.id === activeLayout.id);
-              const next = mainLayouts[(idx + 1) % mainLayouts.length];
+            const next = getNextLanguageLayout(state.layouts, activeLayout.id, {
+              savedLastLangId: lastLanguageLayoutIdRef.current || loadLastLanguageLayoutId(),
+              preferredDefaultMainId: state.settings.defaultLayouts.main,
+            });
+            if (next) {
+              if (isMainLanguageLayout(next)) {
+                lastLanguageLayoutIdRef.current = next.id;
+                saveLastLanguageLayoutId(next.id);
+              }
               setCurrentLayoutId(next.id);
               onChangeActivePreviewLayout?.(next.id);
               showToast(`Switched to ${next.name}`);
@@ -2581,6 +2621,7 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
       showToast,
       startVoiceInput,
       state.layouts,
+      state.settings.defaultLayouts.main,
       state.settings.showSuggestionBar,
       switchLayoutByCategory,
       text,
@@ -2770,7 +2811,7 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
       }
 
       if (key.role === 'lang') {
-        if (activeLayout.category !== 'custom') {
+        if (!isMainLanguageLayout(activeLayout)) {
           switchLayoutByCategory('main');
         } else {
           executeAction('SWITCH_NEXT_LANG');
@@ -3378,20 +3419,20 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
           g.lastStepX = e.clientX;
           if (activeAction === 'change_language') {
             g.longPressSwipeUsed = true;
-            const enId = state.settings.defaultLayouts.english;
-            const bnId = state.settings.defaultLayouts.main;
-            if (enId && bnId && enId !== bnId) {
-              const targetId = activeLayout.id === bnId ? enId : bnId;
-              const targetLayout = state.layouts.find((l) => l.id === targetId);
-              if (targetLayout) {
-                setCurrentLayoutId(targetLayout.id);
-                onChangeActivePreviewLayout?.(targetLayout.id);
-                showToast(`Switched to ${targetLayout.name}`);
-              } else {
-                executeAction('SWITCH_NEXT_LANG');
+            const nextLayout = getNextLanguageLayout(state.layouts, activeLayout.id, {
+              savedLastLangId: lastLanguageLayoutIdRef.current || loadLastLanguageLayoutId(),
+              preferredDefaultMainId: state.settings.defaultLayouts.main,
+              preferredEnglishId: state.settings.defaultLayouts.english,
+              togglePairOnly: true,
+            });
+            if (nextLayout) {
+              if (isMainLanguageLayout(nextLayout)) {
+                lastLanguageLayoutIdRef.current = nextLayout.id;
+                saveLastLanguageLayoutId(nextLayout.id);
               }
-            } else {
-              executeAction('SWITCH_NEXT_LANG');
+              setCurrentLayoutId(nextLayout.id);
+              onChangeActivePreviewLayout?.(nextLayout.id);
+              showToast(`Switched to ${nextLayout.name}`);
             }
             setPopupKey({ id: key.id, label: '🌐 ভাষা বদল' });
           } else {
@@ -3804,7 +3845,7 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
               type="button"
               onClick={() => switchLayoutByCategory('main')}
               className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
-                activeLayout.category === 'custom'
+                isMainLanguageLayout(activeLayout)
                   ? 'bg-slate-900 text-white'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
@@ -7278,6 +7319,10 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                               key={lay.id}
                               type="button"
                               onClick={() => {
+                                if (isMainLanguageLayout(lay)) {
+                                  lastLanguageLayoutIdRef.current = lay.id;
+                                  saveLastLanguageLayoutId(lay.id);
+                                }
                                 setCurrentLayoutId(lay.id);
                                 onChangeActivePreviewLayout?.(lay.id);
                                 setActiveSubPanel('none');

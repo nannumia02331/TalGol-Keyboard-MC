@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   HardDrive,
@@ -38,6 +38,12 @@ import {
   resetTalGolState,
   saveTalGolState,
 } from './utils/storage';
+import {
+  isMainLanguageLayout,
+  loadLastLanguageLayoutId,
+  resolvePreferredMainLayoutId,
+  saveLastLanguageLayoutId,
+} from './utils/languageLayoutSwitch';
 
 const VALID_TABS: HomeTab[] = [
   'home',
@@ -71,8 +77,12 @@ export default function App() {
   const [hydrated, setHydrated] = useState(false);
   const [showIntro, setShowIntro] = useState(true);
   const [activeTab, setActiveTab] = useState<HomeTab>('home');
-  const [activePreviewLayoutId, setActivePreviewLayoutId] = useState<string>(
-    INITIAL_TALGOL_STATE.settings.defaultLayouts.main
+  const [activePreviewLayoutId, setActivePreviewLayoutId] = useState<string>(() =>
+    resolvePreferredMainLayoutId(
+      INITIAL_TALGOL_STATE.layouts,
+      loadLastLanguageLayoutId(),
+      INITIAL_TALGOL_STATE.settings.defaultLayouts.main
+    )
   );
   const [selectedKeyForSizing, setSelectedKeyForSizing] = useState<string | null>(null);
   const [mobileShowPreview, setMobileShowPreview] = useState(false);
@@ -82,6 +92,7 @@ export default function App() {
   const savedScrollYRef = useRef(0);
   const savedScrollTabRef = useRef<HomeTab>('home');
   const prevMobileShowPreviewRef = useRef(false);
+  const hasHydratedOnceRef = useRef(false);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -124,7 +135,18 @@ export default function App() {
         }
       }
       setState(loaded);
-      setActivePreviewLayoutId(loaded.settings.defaultLayouts.main);
+      const preferredMainId = resolvePreferredMainLayoutId(
+        loaded.layouts,
+        loadLastLanguageLayoutId(),
+        loaded.settings.defaultLayouts.main
+      );
+      const isInitialHydrate = !hasHydratedOnceRef.current;
+      hasHydratedOnceRef.current = true;
+      setActivePreviewLayoutId((curr) => {
+        if (isInitialHydrate) return preferredMainId;
+        if (isImeMode && curr && loaded.layouts.some((l) => l.id === curr)) return curr;
+        return preferredMainId;
+      });
 
       const urlTab =
         typeof window !== 'undefined'
@@ -214,8 +236,17 @@ export default function App() {
     ensurePresetEmojiFontStylesheet(state.settings.emojiFontPreset);
   }, [state.settings.emojiFontPreset]);
 
+  const handleChangeActivePreviewLayout = useCallback((layoutId: string) => {
+    setActivePreviewLayoutId(layoutId);
+    const matched = latestStateRef.current.layouts.find((l) => l.id === layoutId);
+    if (matched && isMainLanguageLayout(matched)) {
+      saveLastLanguageLayoutId(matched.id);
+    }
+  }, []);
+
   const handleResetAll = async () => {
     const fresh = await resetTalGolState();
+    saveLastLanguageLayoutId(fresh.settings.defaultLayouts.main);
     setState(fresh);
     setActivePreviewLayoutId(fresh.settings.defaultLayouts.main);
     setShowIntro(true);
@@ -228,7 +259,7 @@ export default function App() {
         <LiveKeyboardEmulator
           state={state}
           activePreviewLayoutId={activePreviewLayoutId}
-          onChangeActivePreviewLayout={setActivePreviewLayoutId}
+          onChangeActivePreviewLayout={handleChangeActivePreviewLayout}
           onNavigateTab={(tab) => {
             const conn = getNativeImeConnection();
             if (conn?.openAppHome) {
@@ -442,7 +473,7 @@ export default function App() {
               <LayoutEditorStudioTab
                 state={state}
                 activePreviewLayoutId={activePreviewLayoutId}
-                onSelectPreviewLayout={setActivePreviewLayoutId}
+                onSelectPreviewLayout={handleChangeActivePreviewLayout}
                 onSelectKeyForSizing={setSelectedKeyForSizing}
                 onUpdateState={setState}
               />
@@ -459,7 +490,7 @@ export default function App() {
               <ThemeEditorStudioTab
                 state={state}
                 activePreviewLayoutId={activePreviewLayoutId}
-                onSelectPreviewLayout={setActivePreviewLayoutId}
+                onSelectPreviewLayout={handleChangeActivePreviewLayout}
                 onUpdateState={setState}
               />
             )}
@@ -467,7 +498,7 @@ export default function App() {
               <ThemeGeneratorTab
                 state={state}
                 activePreviewLayoutId={activePreviewLayoutId}
-                onSelectPreviewLayout={setActivePreviewLayoutId}
+                onSelectPreviewLayout={handleChangeActivePreviewLayout}
                 onUpdateState={setState}
                 onBackHome={() => setActiveTab('home')}
               />
@@ -476,7 +507,7 @@ export default function App() {
               <SizeTab
                 state={state}
                 activePreviewLayoutId={activePreviewLayoutId}
-                onSelectPreviewLayout={setActivePreviewLayoutId}
+                onSelectPreviewLayout={handleChangeActivePreviewLayout}
                 selectedKeyId={selectedKeyForSizing}
                 onSelectKeyId={setSelectedKeyForSizing}
                 onUpdateState={setState}
@@ -486,7 +517,7 @@ export default function App() {
               <EffectTab
                 state={state}
                 activePreviewLayoutId={activePreviewLayoutId}
-                onSelectPreviewLayout={setActivePreviewLayoutId}
+                onSelectPreviewLayout={handleChangeActivePreviewLayout}
                 onUpdateState={setState}
               />
             )}
@@ -504,7 +535,7 @@ export default function App() {
               <LiveKeyboardEmulator
                 state={state}
                 activePreviewLayoutId={activePreviewLayoutId}
-                onChangeActivePreviewLayout={setActivePreviewLayoutId}
+                onChangeActivePreviewLayout={handleChangeActivePreviewLayout}
                 onNavigateTab={(tab) => {
                   setActiveTab(tab);
                   setMobileShowPreview(false);
