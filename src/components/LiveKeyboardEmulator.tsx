@@ -124,9 +124,11 @@ import {
   playBuiltInSound,
   playEffectCueSound,
   playKeySound,
+  playSpacebarWordMelody,
   playTransitionSound,
   playVoiceCueSound,
 } from '../utils/soundEngine';
+import { extractTrailingTypedWordForMelody } from '../utils/spacebarMelody';
 import {
   onSuggestionDbReady,
   preloadSuggestionDatabases,
@@ -682,6 +684,8 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
   const [trailPoints, setTrailPoints] = useState<Array<{ x: number; y: number; t: number }>>([]);
   const [isPointerDownMatrix, setIsPointerDownMatrix] = useState(false);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [melodyPulse, setMelodyPulse] = useState<{ count: number; nonce: number } | null>(null);
+  const melodyPulseTimerRef = useRef<number | null>(null);
   const [resizeInlineOpen, setResizeInlineOpen] = useState(false);
   const [dbReadyTick, setDbReadyTick] = useState(0);
   const matrixRef = useRef<HTMLDivElement | null>(null);
@@ -975,6 +979,44 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
   showTrTypeRef.current = keyboardShowTransition;
   const layoutTrTypeRef = useRef(layoutChangeTransition);
   layoutTrTypeRef.current = layoutChangeTransition;
+
+  useEffect(() => {
+    return () => {
+      if (melodyPulseTimerRef.current) {
+        window.clearTimeout(melodyPulseTimerRef.current);
+        melodyPulseTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const triggerSpacebarWordMelody = useCallback(
+    (beforeText: string): number => {
+      if (!state.effect.spacebarMelody?.enabled) return 0;
+      const word = extractTrailingTypedWordForMelody(beforeText);
+      if (!word) return 0;
+      const playedCount = playSpacebarWordMelody(
+        word,
+        state.effect.spacebarMelody,
+        effectiveSound,
+        false
+      );
+      if (playedCount > 0) {
+        if (melodyPulseTimerRef.current) {
+          window.clearTimeout(melodyPulseTimerRef.current);
+        }
+        setMelodyPulse((prev) => ({
+          count: playedCount,
+          nonce: (prev?.nonce ?? 0) + 1,
+        }));
+        melodyPulseTimerRef.current = window.setTimeout(() => {
+          setMelodyPulse(null);
+          melodyPulseTimerRef.current = null;
+        }, 900);
+      }
+      return playedCount;
+    },
+    [effectiveSound, state.effect.spacebarMelody]
+  );
 
   const triggerShowTransition = useCallback((playAudio: boolean) => {
     if (showAnimTimerRef.current) {
@@ -1881,10 +1923,19 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
           calcJustEvaluatedRef.current = false;
           insertStringAtCursor('\n');
           break;
-        case 'Spacebar':
+        case 'Spacebar': {
           calcJustEvaluatedRef.current = false;
+          const nativeBefore = imeOnlyMode
+            ? getNativeImeConnection()?.getTextBeforeCursor?.(64)
+            : undefined;
+          const beforeText =
+            imeOnlyMode && typeof nativeBefore === 'string'
+              ? nativeBefore
+              : textRef.current.slice(0, cursorRef.current);
+          triggerSpacebarWordMelody(beforeText);
           insertStringAtCursor(' ');
           break;
+        }
         case 'Shift':
           setShiftOnce((prev) => !prev);
           break;
@@ -2381,6 +2432,7 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
       state.layouts,
       switchLayoutByCategory,
       text,
+      triggerSpacebarWordMelody,
       undoStack,
     ]
   );
@@ -2432,14 +2484,31 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
         setToolsVisible(false);
       }
 
+      // Compute trailing text before cursor for Spacebar word melody
+      let spaceBeforeText = '';
+      let spaceMelodyCount = 0;
+      if (key.role === 'space') {
+        const nativeBefore = imeOnlyMode
+          ? getNativeImeConnection()?.getTextBeforeCursor?.(64)
+          : undefined;
+        spaceBeforeText =
+          imeOnlyMode && typeof nativeBefore === 'string'
+            ? nativeBefore
+            : text.slice(0, cursor);
+        spaceMelodyCount = triggerSpacebarWordMelody(spaceBeforeText);
+      }
+
       // Play sound (per-key theme sound > layout/global per-key sound > theme sound > layout/global default)
-      const perKeyThemeSound = activeTheme.perKeyStyles?.[key.id]?.tapSoundId;
-      playKeySound(
-        effectiveSound,
-        state.customSounds,
-        key.id,
-        perKeyThemeSound || activeTheme.keyStyle.tapSoundId
-      );
+      // Skip regular click sound on Spacebar when the musical word melody played.
+      if (spaceMelodyCount === 0) {
+        const perKeyThemeSound = activeTheme.perKeyStyles?.[key.id]?.tapSoundId;
+        playKeySound(
+          effectiveSound,
+          state.customSounds,
+          key.id,
+          perKeyThemeSound || activeTheme.keyStyle.tapSoundId
+        );
+      }
 
       // Haptic simulation
       if (state.settings.hapticFeedback && navigator.vibrate) {
@@ -2487,13 +2556,7 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
         lastContextualOriginRef.current = null;
         recentOriginEntriesRef.current = [];
         triggerReactiveTypingBoost(false);
-        const nativeBefore = imeOnlyMode
-          ? getNativeImeConnection()?.getTextBeforeCursor?.(64)
-          : undefined;
-        const beforeText =
-          imeOnlyMode && typeof nativeBefore === 'string'
-            ? nativeBefore
-            : text.slice(0, cursor);
+        const beforeText = spaceBeforeText;
         const lastTypedChar = beforeText.slice(-1);
 
         let spaceOutput: string | null = null;
@@ -2798,8 +2861,10 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
       shiftOnce,
       text,
       cursor,
+      effectiveSound,
       insertStringAtCursor,
       triggerReactiveTypingBoost,
+      triggerSpacebarWordMelody,
     ]
   );
 
@@ -7047,6 +7112,20 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
               '--talgol-slide-x': `${layoutSlideDir * 16}px`,
             } as React.CSSProperties}
           >
+            {/* Spacebar Word Melody Pulse Indicator */}
+            {melodyPulse && (
+              <div
+                key={melodyPulse.nonce}
+                data-testid="spacebar-melody-pulse"
+                className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 rounded-full bg-gradient-to-r from-violet-600/95 via-fuchsia-600/95 to-indigo-600/95 px-3 py-1 text-[11px] font-bold text-white shadow-lg ring-1 ring-white/40 animate-bounce"
+              >
+                <span aria-hidden="true">♪</span>
+                <span>
+                  {melodyPulse.count} {melodyPulse.count === 1 ? 'note' : 'notes'}
+                </span>
+              </div>
+            )}
+
             {/* Whole-Keyboard Radial Wave, Circuit Trace & Matrix Scan Overlays */}
             {effectiveFxTiming.pressEffectEnabled && pressWaveOrigin && (() => {
               const waveFx = pressWaveOrigin.effect;

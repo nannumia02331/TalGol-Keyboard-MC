@@ -710,9 +710,9 @@ export const TalGolTaskMenuPanel: React.FC<TalGolTaskMenuPanelProps> = ({
             data-testid="task-menu-close-btn"
             onClick={onClose}
             aria-label="Close Task Menu"
-            className="w-6 h-5 rounded-full bg-white/95 hover:bg-white border border-indigo-300 text-slate-800 flex items-center justify-center shadow-xs active:scale-90 transition-transform"
+            className="h-6 min-w-[56px] px-4 rounded-full bg-white/95 hover:bg-white border border-indigo-300 text-slate-800 flex items-center justify-center shadow-xs active:scale-95 transition-transform"
           >
-            <X className="w-3.5 h-3.5 stroke-[2.5]" />
+            <X className="w-4 h-4 stroke-[2.6]" />
           </button>
         </div>
       </div>

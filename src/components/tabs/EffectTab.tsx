@@ -9,6 +9,7 @@ import {
   Maximize2,
   Minimize2,
   Move,
+  Music2,
   Palette,
   Play,
   RotateCcw,
@@ -65,6 +66,7 @@ import {
   TopShapeThumbnail,
 } from '../KeyboardTopOutlineEffect';
 import { SuggestionBarThemeSection } from './SuggestionBarThemeSection';
+import { SpacebarMelodySection } from './SpacebarMelodySection';
 
 interface EffectTabProps {
   state: TalGolState;
@@ -75,6 +77,7 @@ interface EffectTabProps {
 
 type EffectTabSectionId =
   | 'sug_bar'
+  | 'spacebar_melody'
   | 'press_anim'
   | 'press_fx'
   | 'top_shape'
@@ -205,6 +208,7 @@ export const EffectTab: React.FC<EffectTabProps> = memo(({
   // Independent show/hide state for each section
   const [openSections, setOpenSections] = useState<Record<EffectTabSectionId, boolean>>({
     sug_bar: false,
+    spacebar_melody: false,
     press_anim: false,
     press_fx: false,
     top_shape: false,
@@ -328,6 +332,51 @@ export const EffectTab: React.FC<EffectTabProps> = memo(({
               activeTheme={activeTheme}
               sugCfg={sugCfg}
               onUpdateSuggestionCfg={updateSuggestionCfg}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* 0.5 Spacebar Word Melody Accordion */}
+      <div
+        data-testid="effect-spacebar-melody-accordion"
+        className="bg-violet-50/45 border border-violet-200 rounded-2xl shadow-xs overflow-hidden transition-colors"
+      >
+        <button
+          type="button"
+          onClick={() => toggleSection('spacebar_melody')}
+          className="w-full p-4 sm:p-5 flex items-center justify-between gap-3 text-left bg-gradient-to-r from-violet-50/90 to-white hover:bg-violet-50 transition-colors"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+              <Music2 className="w-5 h-5" />
+            </div>
+            <div className="flex items-center gap-2 min-w-0 flex-wrap">
+              <h2 className="text-sm sm:text-base font-bold text-slate-900 truncate">
+                Spacebar Word Melody
+              </h2>
+              <span
+                className={`px-2 py-0.5 rounded-lg text-[10px] font-bold shrink-0 ${
+                  effect.spacebarMelody?.enabled
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : 'bg-violet-100 text-violet-800'
+                }`}
+              >
+                {effect.spacebarMelody?.enabled ? 'ON' : 'OFF'}
+              </span>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/80 border border-violet-200/80 text-violet-800 text-[11px] font-semibold shrink-0">
+            <span>{openSections.spacebar_melody ? 'Hide' : 'Show'}</span>
+            {openSections.spacebar_melody ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+          </div>
+        </button>
+
+        {openSections.spacebar_melody && (
+          <div className="p-4 sm:p-6 border-t border-violet-100 bg-white/75">
+            <SpacebarMelodySection
+              config={effect.spacebarMelody}
+              onUpdateConfig={(next) => updateEffect({ spacebarMelody: next })}
             />
           </div>
         )}

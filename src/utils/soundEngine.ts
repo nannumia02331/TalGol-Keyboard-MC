@@ -5,6 +5,11 @@ import {
   SoundSettings,
   TransitionSoundType,
 } from '../types/keyboard';
+import {
+  buildSpacebarWordMelody,
+  mergeSpacebarMelodyConfig,
+  SpacebarMelodyConfig,
+} from './spacebarMelody';
 
 let audioCtx: AudioContext | null = null;
 const audioBufferCache = new Map<string, HTMLAudioElement>();
@@ -592,4 +597,154 @@ export function playBuddyCueSound(
     osc.start(t0);
     osc.stop(t0 + 0.11);
   });
+}
+
+/**
+ * Plays a harmonious pentatonic melody with one musical note per typed character/key
+ * when Spacebar is pressed (or when previewed in the Effect tab).
+ * Returns the number of scheduled notes.
+ */
+export function playSpacebarWordMelody(
+  word: string,
+  config?: Partial<SpacebarMelodyConfig>,
+  soundSettings?: SoundSettings,
+  forcePreview = false
+): number {
+  const cfg = mergeSpacebarMelodyConfig(config);
+  if (!forcePreview && (!cfg.enabled || (soundSettings && !soundSettings.enabled))) {
+    return 0;
+  }
+  const notes = buildSpacebarWordMelody(word, cfg.tempoMs, 24);
+  if (notes.length === 0) return 0;
+
+  const masterVol =
+    Math.max(0, Math.min(1, cfg.volume / 100)) *
+    (forcePreview ? 1 : soundSettings ? Math.max(0.25, Math.min(1, soundSettings.volume / 100)) : 1);
+  if (masterVol <= 0.01) return 0;
+
+  const ctx = getAudioContext();
+  if (!ctx) return notes.length;
+
+  const baseTime = ctx.currentTime + 0.01;
+
+  for (const note of notes) {
+    const start = baseTime + note.delayMs / 1000;
+    const dur = note.durationMs / 1000;
+    const amp = 0.2 * masterVol * note.gainScale;
+
+    if (cfg.style === 'music_box') {
+      const osc = ctx.createOscillator();
+      const overtone = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const ovGain = ctx.createGain();
+      osc.type = 'sine';
+      overtone.type = 'sine';
+      osc.frequency.setValueAtTime(note.freq, start);
+      overtone.frequency.setValueAtTime(note.freq * 2, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(amp, start + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + dur + 0.08);
+      ovGain.gain.setValueAtTime(amp * 0.28, start);
+      ovGain.gain.exponentialRampToValueAtTime(0.0001, start + dur * 0.55);
+      osc.connect(gain);
+      overtone.connect(ovGain);
+      gain.connect(ctx.destination);
+      ovGain.connect(ctx.destination);
+      osc.start(start);
+      overtone.start(start);
+      osc.stop(start + dur + 0.1);
+      overtone.stop(start + dur * 0.6);
+    } else if (cfg.style === 'kalimba') {
+      const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(note.freq * 1.015, start);
+      osc.frequency.exponentialRampToValueAtTime(note.freq, start + 0.025);
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(Math.min(3600, note.freq * 4), start);
+      filter.frequency.exponentialRampToValueAtTime(Math.max(500, note.freq * 1.5), start + dur);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(amp * 1.25, start + 0.006);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + dur + 0.06);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + dur + 0.08);
+    } else if (cfg.style === 'crystal_harp') {
+      const osc1 = ctx.createOscillator();
+      const osc2 = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc1.type = 'sine';
+      osc2.type = 'sine';
+      osc1.frequency.setValueAtTime(note.freq * 1.5, start);
+      osc2.frequency.setValueAtTime(note.freq * 2, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(amp * 0.72, start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + dur + 0.16);
+      osc1.connect(gain);
+      osc2.connect(gain);
+      gain.connect(ctx.destination);
+      osc1.start(start);
+      osc2.start(start);
+      osc1.stop(start + dur + 0.18);
+      osc2.stop(start + dur + 0.18);
+    } else if (cfg.style === 'warm_marimba') {
+      const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(note.freq * 0.5 * 2, start);
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1600, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(amp * 1.15, start + 0.005);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + dur * 0.85);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + dur * 0.9);
+    } else if (cfg.style === 'soft_piano') {
+      const osc1 = ctx.createOscillator();
+      const osc2 = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+      osc1.type = 'sine';
+      osc2.type = 'triangle';
+      osc1.frequency.setValueAtTime(note.freq, start);
+      osc2.frequency.setValueAtTime(note.freq, start);
+      osc2.detune.setValueAtTime(4, start);
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(2100, start);
+      filter.frequency.exponentialRampToValueAtTime(680, start + dur + 0.1);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(amp * 0.95, start + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + dur + 0.14);
+      osc1.connect(filter);
+      osc2.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      osc1.start(start);
+      osc2.start(start);
+      osc1.stop(start + dur + 0.16);
+      osc2.stop(start + dur + 0.16);
+    } else {
+      // retro_chiptune
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(note.freq, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(amp * 0.42, start + 0.004);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + Math.min(0.14, dur * 0.7));
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + Math.min(0.16, dur * 0.75));
+    }
+  }
+
+  return notes.length;
 }

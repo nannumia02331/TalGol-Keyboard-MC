@@ -1186,6 +1186,18 @@ export interface EffectSettings {
   voiceWaveStyle: 'bars' | 'pulse' | 'ribbon';
   suggestionBarConfig?: SuggestionBarConfig;
   pandoraAnimated?: PandoraAnimatedConfig;
+  spacebarMelody?: {
+    enabled: boolean;
+    style:
+      | 'music_box'
+      | 'kalimba'
+      | 'crystal_harp'
+      | 'warm_marimba'
+      | 'soft_piano'
+      | 'retro_chiptune';
+    tempoMs: number;
+    volume: number;
+  };
 }
 
 export type BuiltInSoundProfile =
