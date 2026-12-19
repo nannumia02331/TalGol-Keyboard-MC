@@ -1,9 +1,11 @@
 import React, { memo, useState } from 'react';
 import {
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   Eye,
   Keyboard,
+  Mic,
   Play,
   Plus,
   Shirt,
@@ -15,6 +17,8 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { AiVoiceHubPanel } from './AiVoiceHubPanel';
+import { getProviderChainStatusText, getVoiceEngineMeta, mergeAiVoiceHubConfig } from '../../utils/aiVoiceHub';
 import {
   DEFAULT_SUGGESTION_BAR_CONFIG,
 } from '../../data/defaultData';
@@ -128,6 +132,7 @@ export const DeskBuddyTab: React.FC<DeskBuddyTabProps> = memo(({ state, onUpdate
   const [testIdle, setTestIdle] = useState<BuddyIdleSubState>('calm');
   const [previewActivity, setPreviewActivity] = useState<DeskBuddyAction>('idle');
   const [activitySearch, setActivitySearch] = useState<string>('');
+  const [showAiVoiceHub, setShowAiVoiceHub] = useState<boolean>(false);
   const [openSections, setOpenSections] = useState<Record<DeskBuddySectionId, boolean>>(
     DEFAULT_OPEN_SECTIONS
   );
@@ -297,6 +302,23 @@ export const DeskBuddyTab: React.FC<DeskBuddyTabProps> = memo(({ state, onUpdate
     );
   };
 
+  const hubCfg = mergeAiVoiceHubConfig(state.settings.aiVoiceHub);
+  const hubEngine = getVoiceEngineMeta(hubCfg.voiceEngine);
+  const hubActionStatus = getProviderChainStatusText(hubCfg.actionProviders);
+  const hubVoiceStatus = getProviderChainStatusText(hubCfg.voiceProviders);
+
+  if (showAiVoiceHub) {
+    return (
+      <div className="pb-12">
+        <AiVoiceHubPanel
+          state={state}
+          onUpdateState={onUpdateState}
+          onBack={() => setShowAiVoiceHub(false)}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4 pb-12">
       {/* 1. Header & Master Enable Switch */}
@@ -353,6 +375,34 @@ export const DeskBuddyTab: React.FC<DeskBuddyTabProps> = memo(({ state, onUpdate
           </div>
         </div>
       </div>
+
+      {/* 1B. AI & Voice Hub Entry Card */}
+      <button
+        type="button"
+        data-testid="open-ai-voice-hub-btn"
+        onClick={() => setShowAiVoiceHub(true)}
+        className="w-full rounded-[26px] bg-[#EDF3F8] hover:bg-[#E5EEF6] border border-sky-200/90 p-4 sm:p-5 flex items-center gap-4 text-left shadow-xs transition-all group"
+      >
+        <div className="w-12 h-12 rounded-[16px] bg-gradient-to-br from-[#0EA5E9] to-[#0D9488] text-white flex items-center justify-center shrink-0 shadow-[0_6px_16px_rgba(14,165,233,0.3)]">
+          <Mic className="w-6 h-6" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-[16px] font-bold text-slate-900">এআই ও ভয়েস হাব</h2>
+            {hubCfg.smartFormatting && (
+              <span className="px-2 py-0.5 rounded-full bg-violet-100 text-violet-700 text-[10px] font-bold">
+                স্মার্ট ফরম্যাট চালু
+              </span>
+            )}
+          </div>
+          <p className="text-[12px] text-slate-600 mt-0.5 truncate">
+            {hubEngine.shortLabel} · অ্যাকশন: {hubActionStatus.label} · ভয়েস: {hubVoiceStatus.label}
+          </p>
+        </div>
+        <span className="w-9 h-9 rounded-full bg-white shadow-xs border border-white flex items-center justify-center text-slate-500 group-hover:text-sky-600 shrink-0 transition-colors">
+          <ChevronRight className="w-5 h-5" />
+        </span>
+      </button>
 
       {/* 2. Interactive 3-Buddy Slots Section */}
       <div className="bg-sky-50/45 border border-sky-200 rounded-2xl shadow-xs overflow-hidden">

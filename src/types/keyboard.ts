@@ -34,6 +34,10 @@ export type LayoutSubCategory =
 export const LONG_PRESS_ACTIONS = [
   'None',
   'Tab',
+  'Backspace',
+  'Enter',
+  'Spacebar',
+  'Shift',
   'Symbol switch',
   'numpad toggle',
   'Undo',
@@ -1408,6 +1412,7 @@ export interface AppSettings {
   defaultLayouts: DefaultLayoutAssignments;
   deletedLayoutIds?: string[];
   layoutThemeMap?: Record<string, string>;
+  aiVoiceHub?: import('../utils/aiVoiceHub').AiVoiceHubConfig;
 }
 
 export interface TextShortcut {

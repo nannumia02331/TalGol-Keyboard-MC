@@ -96,6 +96,12 @@ import {
   resolveMultiTapBaseOutput,
 } from '../utils/multiTapLogic';
 import {
+  evaluateMathExpression,
+  extractTrailingMathExpression,
+  formatCalculatorInput,
+} from '../utils/calculatorLogic';
+import { applySmartVoiceFormatting } from '../utils/aiVoiceHub';
+import {
   getEffectiveSuggestionToolOrder,
   isSuggestionToolVisible,
 } from '../utils/suggestionToolLogic';
@@ -232,32 +238,6 @@ interface VoiceRange {
   start: number;
   end: number;
   value: string;
-}
-
-function extractTrailingMathExpression(beforeCursor: string): string {
-  const match = beforeCursor.match(/([0-9+\-*/×÷().%\s]+)$/);
-  if (!match) return '';
-  return match[1].trim();
-}
-
-function evaluateMathExpression(rawExpr: string): string | null {
-  const cleaned = rawExpr
-    .replace(/×/g, '*')
-    .replace(/÷/g, '/')
-    .replace(/−/g, '-')
-    .replace(/\s+/g, '');
-  if (!cleaned || !/^[0-9+\-*/().%]+$/.test(cleaned)) return null;
-  if (!/[+\-*/%]/.test(cleaned) && !cleaned.includes('(')) return null;
-  try {
-    const sanitized = cleaned.replace(/%/g, '/100');
-    const result = Function(`"use strict"; return (${sanitized})`)();
-    if (typeof result === 'number' && Number.isFinite(result)) {
-      return String(Number(result.toPrecision(12)));
-    }
-  } catch {
-    return null;
-  }
-  return null;
 }
 
 function parseTriggerTokens(raw: string): string[] {
@@ -711,6 +691,7 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const lastTapRef = useRef<MultiTapHistoryEntry | null>(null);
+  const calcJustEvaluatedRef = useRef<boolean>(false);
   const lastShiftTapRef = useRef<number>(0);
   const longPressTimerRef = useRef<number | null>(null);
   const spaceLongPressSwipeTimerRef = useRef<number | null>(null);
@@ -1639,7 +1620,12 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
         if (finalTranscript.trim()) {
           const curText = textRef.current;
           const prefix = curText && !curText.endsWith(' ') && !curText.endsWith('\n') ? ' ' : '';
-          insertStringRef.current(`${prefix}${finalTranscript.trim()} `, 0, true);
+          const hubSmart = state.settings.aiVoiceHub?.smartFormatting;
+          const hubLang = state.settings.aiVoiceHub?.voiceLanguage ?? state.settings.voiceLang;
+          const formatted = hubSmart
+            ? applySmartVoiceFormatting(finalTranscript.trim(), hubLang)
+            : finalTranscript.trim();
+          insertStringRef.current(`${prefix}${formatted} `, 0, true);
           setVoiceInterim('');
         }
       };
@@ -1672,7 +1658,14 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
       setIsListening(false);
       setVoiceError('মাইক্রোফোন চালু করা যায়নি');
     }
-  }, [isListening, stopVoiceInput, effectiveSound, state.settings.voiceLang]);
+  }, [
+    isListening,
+    stopVoiceInput,
+    effectiveSound,
+    state.settings.voiceLang,
+    state.settings.aiVoiceHub?.smartFormatting,
+    state.settings.aiVoiceHub?.voiceLanguage,
+  ]);
 
   const eraseVoiceTypedText = useCallback(() => {
     playVoiceCueSound(effectiveSound, 'erase');
@@ -1823,6 +1816,21 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
       switch (action) {
         case 'Tab':
           insertStringAtCursor('\t');
+          break;
+        case 'Backspace':
+          calcJustEvaluatedRef.current = false;
+          deleteOneChar(false);
+          break;
+        case 'Enter':
+          calcJustEvaluatedRef.current = false;
+          insertStringAtCursor('\n');
+          break;
+        case 'Spacebar':
+          calcJustEvaluatedRef.current = false;
+          insertStringAtCursor(' ');
+          break;
+        case 'Shift':
+          setShiftOnce((prev) => !prev);
           break;
         case 'Symbol switch':
         case 'Open symbol 1':
@@ -2402,6 +2410,7 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
       }
 
       if (key.role === 'backspace') {
+        calcJustEvaluatedRef.current = false;
         lastContextualOriginRef.current = null;
         recentOriginEntriesRef.current = [];
         triggerReactiveTypingBoost(false);
@@ -2410,6 +2419,7 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
       }
 
       if (key.role === 'enter') {
+        calcJustEvaluatedRef.current = false;
         lastContextualOriginRef.current = null;
         recentOriginEntriesRef.current = [];
         triggerReactiveTypingBoost(false);
@@ -2487,8 +2497,10 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
         const res = expr ? evaluateMathExpression(expr) : null;
         if (res !== null) {
           insertStringAtCursor(` = ${res}`);
+          calcJustEvaluatedRef.current = true;
         } else {
           insertStringAtCursor('=');
+          calcJustEvaluatedRef.current = false;
         }
         return;
       }
@@ -2497,12 +2509,16 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
         activeLayout.category === 'calculator' &&
         (key.id === 'calc-lp' || key.singlePress === '()')
       ) {
-        const expr = extractTrailingMathExpression(text.slice(0, cursor));
+        const beforeNow = text.slice(0, cursor);
+        const expr = extractTrailingMathExpression(beforeNow);
         const openCount = (expr.match(/\(/g) || []).length;
         const closeCount = (expr.match(/\)/g) || []).length;
         const lastChar = expr.slice(-1);
         const shouldClose = openCount > closeCount && /[0-9%)]/.test(lastChar);
-        insertStringAtCursor(shouldClose ? ')' : '(');
+        const rawParen = shouldClose ? ')' : '(';
+        const formatted = formatCalculatorInput(beforeNow, rawParen, calcJustEvaluatedRef.current);
+        calcJustEvaluatedRef.current = false;
+        insertStringAtCursor(formatted.text);
         return;
       }
 
@@ -2655,7 +2671,17 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
       if (output || replaceCount > 0) {
         triggerReactiveTypingBoost(false);
         const insertedStartIdx = Math.max(0, beforeTextForRules.length - replaceCount);
-        insertStringAtCursor(output, replaceCount, false);
+        let finalOutput = output;
+        if (activeLayout.category === 'calculator' && replaceCount === 0 && output) {
+          const calcFmt = formatCalculatorInput(
+            beforeTextForRules,
+            output,
+            calcJustEvaluatedRef.current
+          );
+          finalOutput = calcFmt.text;
+          calcJustEvaluatedRef.current = false;
+        }
+        insertStringAtCursor(finalOutput, replaceCount, false);
         lastContextualOriginRef.current =
           !fusedFromPrevRule &&
           output &&
@@ -5380,7 +5406,10 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                       {liveCalcState?.result !== null && liveCalcState?.result !== undefined && (
                         <button
                           type="button"
-                          onClick={() => insertStringAtCursor(` = ${liveCalcState.result}`)}
+                          onClick={() => {
+                            insertStringAtCursor(` = ${liveCalcState.result}`);
+                            calcJustEvaluatedRef.current = true;
+                          }}
                           className="px-2 py-0.5 rounded bg-teal-600 text-white text-[11px] font-semibold"
                         >
                           = {liveCalcState.result}

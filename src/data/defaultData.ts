@@ -11,6 +11,7 @@ import {
   TalGolState,
   ToolbarOutlineConfig,
 } from '../types/keyboard';
+import { DEFAULT_AI_VOICE_HUB_CONFIG } from '../utils/aiVoiceHub';
 
 const k = (
   id: string,
@@ -2683,6 +2684,7 @@ export const INITIAL_TALGOL_STATE: TalGolState = {
     floatingHeightScale: 1,
     oneHandedMode: 'off',
     voiceLang: 'bn-BD',
+    aiVoiceHub: DEFAULT_AI_VOICE_HUB_CONFIG,
     showNumberRow: false,
     numberRowHeightPx: 38,
     numberRowKeys: DEFAULT_NUMBER_ROW_KEYS,

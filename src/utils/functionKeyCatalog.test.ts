@@ -21,6 +21,15 @@ test('every LongPressAction has a concise single-line label and thematic group',
   assert.ok(LONG_PRESS_ACTIONS.includes('Cursor move page up'));
   assert.ok(LONG_PRESS_ACTIONS.includes('Cursor move page down'));
   assert.ok(LONG_PRESS_ACTIONS.includes('Lang globe'));
+  assert.ok(LONG_PRESS_ACTIONS.includes('Backspace'));
+  assert.ok(LONG_PRESS_ACTIONS.includes('Enter'));
+  assert.ok(LONG_PRESS_ACTIONS.includes('Spacebar'));
+  assert.ok(LONG_PRESS_ACTIONS.includes('Shift'));
+
+  assert.equal(getLongPressActionGroup('Backspace'), 'Basic');
+  assert.equal(getLongPressActionGroup('Enter'), 'Basic');
+  assert.equal(getLongPressActionGroup('Spacebar'), 'Basic');
+  assert.equal(getLongPressActionGroup('Shift'), 'Basic');
 
   for (const action of LONG_PRESS_ACTIONS) {
     assert.ok(LONG_PRESS_ACTION_META[action], `Missing LONG_PRESS_ACTION_META entry for ${action}`);
@@ -46,11 +55,15 @@ test('STUDIO_FUNCTION_KEYS mirrors LONG_PRESS_ACTIONS 1-to-1 in titles, categori
   });
 });
 
-test('findFunctionKeyPresetById resolves both studio actions and legacy core keys', () => {
+test('findFunctionKeyPresetById resolves both studio actions and legacy alias IDs', () => {
   assert.equal(findFunctionKeyPresetById('cursor_line_start')?.title, 'Line Start');
   assert.equal(findFunctionKeyPresetById('lang_globe')?.title, 'Lang Globe');
   assert.equal(findFunctionKeyPresetById('enter')?.title, 'Enter');
+  assert.equal(findFunctionKeyPresetById('enter')?.group, 'Basic');
   assert.equal(findFunctionKeyPresetById('backspace')?.title, 'Backspace');
+  assert.equal(findFunctionKeyPresetById('backspace')?.group, 'Basic');
   assert.equal(findFunctionKeyPresetById('shift')?.title, 'Shift');
+  assert.equal(findFunctionKeyPresetById('shift')?.group, 'Basic');
   assert.equal(findFunctionKeyPresetById('space')?.title, 'Spacebar');
+  assert.equal(findFunctionKeyPresetById('space')?.group, 'Basic');
 });

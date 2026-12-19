@@ -7,6 +7,7 @@ import {
 } from '../data/defaultData';
 import { SuggestionToolId, TalGolState } from '../types/keyboard';
 import { enforcePandoraClassicLimit } from './themePresetBundles';
+import { mergeAiVoiceHubConfig } from './aiVoiceHub';
 
 const DB_NAME = 'talgol_keyboard_db';
 const STORE_NAME = 'state_store';
@@ -180,6 +181,7 @@ export function mergeWithDefaults(partial: Partial<TalGolState>): TalGolState {
         partial.settings?.emojiFontPreset ?? INITIAL_TALGOL_STATE.settings.emojiFontPreset,
       customEmojiFontId:
         partial.settings?.customEmojiFontId ?? INITIAL_TALGOL_STATE.settings.customEmojiFontId,
+      aiVoiceHub: mergeAiVoiceHubConfig(partial.settings?.aiVoiceHub),
       numberRowHeightPx:
         partial.settings?.numberRowHeightPx ?? INITIAL_TALGOL_STATE.settings.numberRowHeightPx,
       numberRowKeys:

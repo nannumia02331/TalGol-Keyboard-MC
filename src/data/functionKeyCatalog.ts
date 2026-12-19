@@ -28,6 +28,10 @@ export const LONG_PRESS_ACTION_META: Record<
 > = {
   None: { label: 'None', group: 'Basic' },
   Tab: { label: 'Tab Key', group: 'Basic' },
+  Backspace: { label: 'Backspace', group: 'Basic' },
+  Enter: { label: 'Enter', group: 'Basic' },
+  Spacebar: { label: 'Spacebar', group: 'Basic' },
+  Shift: { label: 'Shift', group: 'Basic' },
   'Symbol switch': { label: 'Symbol Switch', group: 'Panels' },
   'numpad toggle': { label: 'Numpad Toggle', group: 'Panels' },
   Undo: { label: 'Undo', group: 'Editing' },
@@ -97,8 +101,12 @@ const ACTION_TO_FUNCTION_CONFIG: Record<
     iconName: string;
   }
 > = {
-  None: { id: 'none', label: 'None', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'sparkle' },
+  None: { id: 'none', label: 'None', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'sparkles' },
   Tab: { id: 'tab', label: '⇥ Tab', role: 'action', width: 1.2, longPressAction: 'None', iconName: 'tab' },
+  Backspace: { id: 'backspace', label: '⌫', role: 'backspace', width: 1.4, longPressAction: 'delete all', iconName: 'backspace' },
+  Enter: { id: 'enter', label: '↵', role: 'enter', width: 1.5, longPressAction: 'None', iconName: 'enter' },
+  Spacebar: { id: 'space', label: 'Space', role: 'space', width: 4.0, longPressAction: 'IME picker', iconName: 'space' },
+  Shift: { id: 'shift', label: '⇧', role: 'shift', width: 1.4, longPressAction: 'None', iconName: 'shift' },
   'Symbol switch': { id: 'symbol_switch', label: '?123', role: 'symbol', width: 1.3, longPressAction: 'Open symbol 2', iconName: 'layout_picker' },
   'numpad toggle': { id: 'numpad_switch', label: '123', role: 'numpad', width: 1.3, longPressAction: 'Open numpad 2', iconName: 'calculator' },
   Undo: { id: 'undo', label: '↶ Undo', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'undo' },
@@ -111,8 +119,8 @@ const ACTION_TO_FUNCTION_CONFIG: Record<
   'Forward delete': { id: 'forward_delete', label: '⌦', role: 'action', width: 1.2, longPressAction: 'Delete next word', iconName: 'forward_delete' },
   'Delete next word': { id: 'delete_next_word', label: 'Del Next', role: 'action', width: 1.25, longPressAction: 'None', iconName: 'forward_delete' },
   'Delete prev word': { id: 'delete_prev_word', label: 'Del Word', role: 'action', width: 1.25, longPressAction: 'delete all', iconName: 'backspace' },
-  'Delete line': { id: 'delete_line', label: 'Del Line', role: 'action', width: 1.25, longPressAction: 'None', iconName: 'delete_all' },
-  'Delete paragraph': { id: 'delete_paragraph', label: 'Del Para', role: 'action', width: 1.25, longPressAction: 'None', iconName: 'delete_all' },
+  'Delete line': { id: 'delete_line', label: 'Del Line', role: 'action', width: 1.25, longPressAction: 'None', iconName: 'delete_line' },
+  'Delete paragraph': { id: 'delete_paragraph', label: 'Del Para', role: 'action', width: 1.25, longPressAction: 'None', iconName: 'delete_para' },
   'delete all': { id: 'delete_all', label: 'Del All', role: 'action', width: 1.2, longPressAction: 'None', iconName: 'delete_all' },
   'Toggle selection': { id: 'toggle_selection', label: 'Sel', role: 'action', width: 1.15, longPressAction: 'Select all', iconName: 'toggle_sel' },
   Clear: { id: 'clear', label: 'Clear', role: 'action', width: 1.2, longPressAction: 'None', iconName: 'clear' },
@@ -124,14 +132,14 @@ const ACTION_TO_FUNCTION_CONFIG: Record<
   Down: { id: 'down', label: '▼', role: 'action', width: 1.0, longPressAction: 'None', iconName: 'down' },
   'Move HOME': { id: 'home', label: '⇤ Home', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'home' },
   'Move END': { id: 'end', label: 'End ⇥', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'end' },
-  'Cursor move line start': { id: 'cursor_line_start', label: '⇤ Line', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'home' },
-  'Cursor move line end': { id: 'cursor_line_end', label: 'Line ⇥', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'end' },
-  'Cursor move paragraph start': { id: 'cursor_para_start', label: '⇤ Para', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'up' },
-  'Cursor move paragraph end': { id: 'cursor_para_end', label: 'Para ⇥', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'down' },
-  'Cursor move document start': { id: 'cursor_doc_start', label: '⤒ Doc', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'home' },
-  'Cursor move document end': { id: 'cursor_doc_end', label: 'Doc ⤓', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'end' },
-  'Cursor move page up': { id: 'cursor_page_up', label: 'PgUp', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'up' },
-  'Cursor move page down': { id: 'cursor_page_down', label: 'PgDn', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'down' },
+  'Cursor move line start': { id: 'cursor_line_start', label: '⇤ Line', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'line_start' },
+  'Cursor move line end': { id: 'cursor_line_end', label: 'Line ⇥', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'line_end' },
+  'Cursor move paragraph start': { id: 'cursor_para_start', label: '⇤ Para', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'para_start' },
+  'Cursor move paragraph end': { id: 'cursor_para_end', label: 'Para ⇥', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'para_end' },
+  'Cursor move document start': { id: 'cursor_doc_start', label: '⤒ Doc', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'doc_start' },
+  'Cursor move document end': { id: 'cursor_doc_end', label: 'Doc ⤓', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'doc_end' },
+  'Cursor move page up': { id: 'cursor_page_up', label: 'PgUp', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'page_up' },
+  'Cursor move page down': { id: 'cursor_page_down', label: 'PgDn', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'page_down' },
   'Hide keyboard': { id: 'hide_keyboard', label: '⌄', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'hide_kb' },
   'Open Clipboard': { id: 'clipboard', label: '📋', role: 'action', width: 1.15, longPressAction: 'Paste', iconName: 'clipboard' },
   'Voice input': { id: 'voice', label: '🎙', role: 'action', width: 1.15, longPressAction: 'None', iconName: 'voice' },
@@ -141,7 +149,7 @@ const ACTION_TO_FUNCTION_CONFIG: Record<
   'Open symbol 1': { id: 'symbol_toggle', label: '?123', role: 'symbol', width: 1.2, longPressAction: 'Open symbol 1', iconName: 'symbol' },
   'Open symbol 2': { id: 'symbol2_toggle', label: '=\\<', role: 'symbol', width: 1.2, longPressAction: 'Open symbol 2', iconName: 'symbol2' },
   'Open calculator': { id: 'calculator_toggle', label: 'Calc', role: 'action', width: 1.2, longPressAction: 'Open calculator', iconName: 'calculator' },
-  'Open phone': { id: 'phone_toggle', label: 'Phone', role: 'action', width: 1.2, longPressAction: 'Open phone', iconName: 'ime_picker' },
+  'Open phone': { id: 'phone_toggle', label: 'Phone', role: 'action', width: 1.2, longPressAction: 'Open phone', iconName: 'phone' },
   'Open text editing': { id: 'edit_toggle', label: 'Edit', role: 'action', width: 1.2, longPressAction: 'Open text editing', iconName: 'edit_pad' },
   'Open text editing 2': { id: 'edit2_toggle', label: 'Edit 2', role: 'action', width: 1.2, longPressAction: 'Open text editing 2', iconName: 'edit_pad2' },
   'Open macro': { id: 'macro_toggle', label: 'Macro', role: 'action', width: 1.2, longPressAction: 'Open macro', iconName: 'shortcuts' },
@@ -175,12 +183,8 @@ export const STUDIO_FUNCTION_KEYS: StudioFunctionKeyPreset[] = LONG_PRESS_ACTION
   };
 });
 
-// Fallback presets for core physical keyboard keys already present on layouts (Enter, Backspace, Shift, Space)
+// Fallback presets for legacy alias IDs referenced by existing layouts
 const CORE_KEY_COMPAT_PRESETS: StudioFunctionKeyPreset[] = [
-  { id: 'enter', title: 'Enter', group: 'Basic', label: '↵', role: 'enter', width: 1.5, singlePress: '\n', longPressAction: 'None', iconName: 'enter' },
-  { id: 'backspace', title: 'Backspace', group: 'Basic', label: '⌫', role: 'backspace', width: 1.4, singlePress: '', longPressAction: 'delete all', iconName: 'backspace' },
-  { id: 'shift', title: 'Shift', group: 'Basic', label: '⇧', role: 'shift', width: 1.4, singlePress: '', longPressAction: 'None', iconName: 'shift' },
-  { id: 'space', title: 'Spacebar', group: 'Basic', label: 'Space', role: 'space', width: 4.0, singlePress: ' ', longPressAction: 'IME picker', iconName: 'space' },
   { id: 'edit_pad', title: 'Edit Pad 1', group: 'Panels', label: 'Edit', role: 'action', width: 1.2, singlePress: '', tapAction: 'Open text editing', longPressAction: 'None', iconName: 'edit_pad' },
   { id: 'calculator', title: 'Calculator', group: 'Panels', label: 'Calc', role: 'action', width: 1.2, singlePress: '', tapAction: 'Open calculator', longPressAction: 'None', iconName: 'calculator' },
   { id: 'emoji_toggle', title: 'Emoji Panel', group: 'Panels', label: '😊', role: 'action', width: 1.15, singlePress: '', tapAction: 'Open emoji', longPressAction: 'Open emoji', iconName: 'emoji' },

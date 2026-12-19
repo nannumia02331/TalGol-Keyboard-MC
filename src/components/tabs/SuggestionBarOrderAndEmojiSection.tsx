@@ -39,6 +39,7 @@ import {
   TalGolState,
 } from '../../types/keyboard';
 import {
+  LongPressActionGroup,
   STUDIO_FUNCTION_KEYS,
   StudioFunctionKeyPreset,
 } from '../../data/functionKeyCatalog';
@@ -420,13 +421,13 @@ export const SuggestionBarOrderAndEmojiSection: React.FC<
   };
 
   const filteredPresets = STUDIO_FUNCTION_KEYS.filter((p) => {
-    if (p.id === 'none') return false;
     if (!fnSearchQuery.trim()) return true;
     const q = fnSearchQuery.toLowerCase();
     return (
       p.title.toLowerCase().includes(q) ||
       p.label.toLowerCase().includes(q) ||
-      p.group.toLowerCase().includes(q)
+      p.group.toLowerCase().includes(q) ||
+      (p.tapAction ?? '').toLowerCase().includes(q)
     );
   });
 
@@ -697,50 +698,118 @@ export const SuggestionBarOrderAndEmojiSection: React.FC<
                       className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-cyan-500"
                     />
                   </div>
-                  <div className="max-h-44 overflow-y-auto border border-slate-200 rounded-xl divide-y divide-slate-100 bg-white">
-                    {filteredPresets.map((preset) => {
-                      const isSelected = preset.id === selectedPresetId;
-                      return (
-                        <button
-                          key={preset.id}
-                          type="button"
-                          onClick={() => {
-                            setSelectedPresetId(preset.id);
-                            if (
-                              SUGGESTION_CUSTOM_ICON_OPTIONS.some(
-                                (opt) => opt.id === preset.iconName
-                              )
-                            ) {
-                              setSelectedIconId(preset.iconName);
-                            }
-                          }}
-                          className={`w-full px-3 py-2 text-left flex items-center justify-between text-xs transition-colors ${
-                            isSelected
-                              ? 'bg-cyan-50 text-cyan-900 font-bold'
-                              : 'hover:bg-slate-50 text-slate-700'
-                          }`}
-                        >
-                          <div className="flex items-center gap-2">
-                            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-mono">
-                              {preset.label}
-                            </span>
-                            <span>{preset.title}</span>
+                  <div
+                    data-testid="settings-function-key-list"
+                    className="max-h-56 overflow-y-auto border border-indigo-200/90 rounded-2xl bg-white p-2 space-y-2 shadow-inner"
+                  >
+                    {(['Basic', 'Editing', 'Navigation', 'Panels', 'System'] as LongPressActionGroup[]).map(
+                      (grp) => {
+                        const groupItems = filteredPresets.filter((p) => p.group === grp);
+                        if (groupItems.length === 0) return null;
+                        const grpStyle =
+                          grp === 'Basic'
+                            ? {
+                                pill: 'bg-slate-200 text-slate-800 border-slate-300',
+                                row: 'bg-slate-50/85 hover:bg-slate-100 text-slate-900 border-slate-200/80',
+                                activeRow:
+                                  'bg-gradient-to-r from-slate-700 to-slate-800 text-white border-slate-900 shadow-sm',
+                                dot: 'bg-slate-500',
+                              }
+                            : grp === 'Editing'
+                            ? {
+                                pill: 'bg-amber-100 text-amber-900 border-amber-300',
+                                row: 'bg-amber-50/75 hover:bg-amber-100/90 text-slate-900 border-amber-200/80',
+                                activeRow:
+                                  'bg-gradient-to-r from-amber-500 to-orange-500 text-white border-amber-600 shadow-sm',
+                                dot: 'bg-amber-500',
+                              }
+                            : grp === 'Navigation'
+                            ? {
+                                pill: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+                                row: 'bg-emerald-50/75 hover:bg-emerald-100/90 text-slate-900 border-emerald-200/80',
+                                activeRow:
+                                  'bg-gradient-to-r from-emerald-600 to-teal-600 text-white border-emerald-700 shadow-sm',
+                                dot: 'bg-emerald-500',
+                              }
+                            : grp === 'Panels'
+                            ? {
+                                pill: 'bg-violet-100 text-violet-900 border-violet-300',
+                                row: 'bg-violet-50/75 hover:bg-violet-100/90 text-slate-900 border-violet-200/80',
+                                activeRow:
+                                  'bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white border-violet-700 shadow-sm',
+                                dot: 'bg-violet-500',
+                              }
+                            : {
+                                pill: 'bg-sky-100 text-sky-900 border-sky-300',
+                                row: 'bg-sky-50/75 hover:bg-sky-100/90 text-slate-900 border-sky-200/80',
+                                activeRow:
+                                  'bg-gradient-to-r from-sky-600 to-indigo-600 text-white border-sky-700 shadow-sm',
+                                dot: 'bg-sky-500',
+                              };
+                        return (
+                          <div key={grp} className="space-y-1">
+                            <div className="flex items-center gap-1.5 px-1 pt-0.5">
+                              <span
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[9px] font-extrabold uppercase tracking-wider ${grpStyle.pill}`}
+                              >
+                                <span className={`w-1.5 h-1.5 rounded-full ${grpStyle.dot}`} />
+                                {grp}
+                              </span>
+                              <span className="h-px flex-1 bg-slate-100" />
+                              <span className="text-[9px] font-bold text-slate-400">
+                                {groupItems.length}
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-2 gap-1">
+                              {groupItems.map((preset) => {
+                                const isSelected = preset.id === selectedPresetId;
+                                return (
+                                  <button
+                                    key={preset.id}
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedPresetId(preset.id);
+                                      if (
+                                        SUGGESTION_CUSTOM_ICON_OPTIONS.some(
+                                          (opt) => opt.id === preset.iconName
+                                        )
+                                      ) {
+                                        setSelectedIconId(preset.iconName);
+                                      }
+                                    }}
+                                    className={`px-2 py-1.5 rounded-xl border text-left flex items-center gap-1.5 text-[10px] font-bold whitespace-nowrap overflow-hidden transition-all ${
+                                      isSelected ? grpStyle.activeRow : grpStyle.row
+                                    }`}
+                                  >
+                                    <span className="shrink-0 w-4 h-4 flex items-center justify-center">
+                                      {renderSuggestionCustomToolIcon(preset.iconName, 'w-4 h-4')}
+                                    </span>
+                                    <span className="truncate flex-1">{preset.title}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
                           </div>
-                          <span className="text-[10px] text-slate-400 uppercase font-mono">
-                            {preset.group}
-                          </span>
-                        </button>
-                      );
-                    })}
+                        );
+                      }
+                    )}
+                    {filteredPresets.length === 0 && (
+                      <div className="py-5 text-center text-[11px] text-slate-400">
+                        কোনো Function Key পাওয়া যায়নি
+                      </div>
+                    )}
                   </div>
                 </div>
 
                 {/* 2. Choose Icon */}
                 <div>
                   <label className="block text-xs font-bold text-slate-800 mb-1.5">
-                    2. Choose Tool Icon
+                    2. Choose Tool Icon ({SUGGESTION_CUSTOM_ICON_OPTIONS.length} Colorful SVG Icons)
                   </label>
-                  <div className="grid grid-cols-6 sm:grid-cols-8 gap-2 p-2 border border-slate-200 rounded-xl bg-slate-50/50 max-h-40 overflow-y-auto">
+                  <div
+                    data-testid="choose-tool-icon-grid"
+                    className="grid grid-cols-5 sm:grid-cols-7 gap-2 p-2.5 border border-slate-200 rounded-2xl bg-gradient-to-br from-slate-50 to-indigo-50/35 max-h-48 overflow-y-auto"
+                  >
                     {SUGGESTION_CUSTOM_ICON_OPTIONS.map((iconOpt) => {
                       const isSelected = iconOpt.id === selectedIconId;
                       return (
@@ -749,13 +818,13 @@ export const SuggestionBarOrderAndEmojiSection: React.FC<
                           type="button"
                           onClick={() => setSelectedIconId(iconOpt.id)}
                           title={iconOpt.label}
-                          className={`h-9 rounded-xl flex items-center justify-center transition-all ${
+                          className={`h-11 rounded-xl flex items-center justify-center transition-all ${
                             isSelected
-                              ? 'bg-cyan-600 text-white shadow-sm ring-2 ring-cyan-400'
-                              : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                              ? 'bg-cyan-50 ring-2 ring-cyan-500 scale-105 shadow-sm'
+                              : 'bg-white border border-slate-200/80 hover:border-cyan-300 hover:scale-105 shadow-2xs'
                           }`}
                         >
-                          {iconOpt.render('w-4 h-4')}
+                          {iconOpt.render('w-6 h-6')}
                         </button>
                       );
                     })}
