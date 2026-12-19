@@ -106,16 +106,16 @@ public final class WordSuggestionDbHelper {
         return sb.toString();
     }
 
+    private static String normalizeBengali(String word) {
+        if (word == null || word.isEmpty()) return "";
+        return word
+                .replace("\u09AF\u09BC", "\u09DF")
+                .replace("\u09A1\u09BC", "\u09DC")
+                .replace("\u09A2\u09BC", "\u09DD");
+    }
+
     private static String bengaliSkeleton(String word) {
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < word.length(); i++) {
-            char c = word.charAt(i);
-            if ((c >= 0x09BE && c <= 0x09CC) || c == 0x09CD || c == 0x09D7) {
-                continue;
-            }
-            sb.append(c);
-        }
-        return sb.length() > 0 ? sb.toString() : word;
+        return "";
     }
 
     private static boolean isEnglishVowel(char c) {
@@ -295,27 +295,38 @@ public final class WordSuggestionDbHelper {
             return top;
         }
 
-        String q = isEnglish ? trimmed.toLowerCase(Locale.ROOT) : trimmed;
+        // Bengali uses fast direct prefix/exact suggestions only; English keeps Guess Missing Letters.
+        boolean effectiveGuessMissing = isEnglish && guessMissingLetters;
+        String q = isEnglish ? trimmed.toLowerCase(Locale.ROOT) : normalizeBengali(trimmed);
         int[] qChars = toCodePoints(q);
         if (qChars.length == 0) return Collections.emptyList();
         String qFirst = new String(Character.toChars(qChars[0]));
-        String qSkel = isEnglish ? englishSkeleton(q) : bengaliSkeleton(q);
+        String qSkel = isEnglish ? englishSkeleton(q) : "";
 
         Map<String, Row> candidates = new HashMap<>();
 
-        queryIntoMap(
-                db,
-                "SELECT word, word_lower, skeleton, freq FROM words WHERE word_lower LIKE ? ORDER BY freq DESC, length(word_lower) ASC LIMIT 45",
-                new String[]{q + "%"},
-                candidates
-        );
+        if (qChars.length == 1) {
+            queryIntoMap(
+                    db,
+                    "SELECT word, word_lower, skeleton, freq FROM words WHERE first_char = ? ORDER BY freq DESC LIMIT 45",
+                    new String[]{qFirst},
+                    candidates
+            );
+        } else {
+            queryIntoMap(
+                    db,
+                    "SELECT word, word_lower, skeleton, freq FROM words WHERE word_lower >= ? AND word_lower < ? ORDER BY freq DESC, length(word_lower) ASC LIMIT 60",
+                    new String[]{q, q + "\uffff"},
+                    candidates
+            );
+        }
 
-        if (guessMissingLetters && qChars.length >= 2) {
+        if (effectiveGuessMissing && qChars.length >= 2) {
             if (qSkel.length() >= 2) {
                 queryIntoMap(
                         db,
-                        "SELECT word, word_lower, skeleton, freq FROM words WHERE skeleton LIKE ? ORDER BY freq DESC, length(word_lower) ASC LIMIT 60",
-                        new String[]{qSkel + "%"},
+                        "SELECT word, word_lower, skeleton, freq FROM words WHERE skeleton >= ? AND skeleton < ? ORDER BY freq DESC, length(word_lower) ASC LIMIT 60",
+                        new String[]{qSkel, qSkel + "\uffff"},
                         candidates
                 );
             }
@@ -335,7 +346,7 @@ public final class WordSuggestionDbHelper {
             } else if (row.wordLower.startsWith(q)) {
                 double s = 2600.0 + row.freq - Math.max(0, wChars.length - qChars.length) * 8.0;
                 scored.add(new ScoredWord(row.word, s));
-            } else if (guessMissingLetters && qChars.length >= 2) {
+            } else if (effectiveGuessMissing && qChars.length >= 2) {
                 double s = scoreGuessMissing(qChars, wChars, qSkel, row.skeleton, row.freq, isEnglish);
                 if (s > 0) {
                     scored.add(new ScoredWord(row.word, s));

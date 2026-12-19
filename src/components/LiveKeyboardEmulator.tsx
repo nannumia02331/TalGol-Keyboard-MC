@@ -3279,7 +3279,7 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
     return queryWordSuggestionsSync(
       resolvedLayoutLang,
       currentTypedWord,
-      state.settings.guessMissingLetters !== false,
+      resolvedLayoutLang === 'en' && state.settings.guessMissingLetters !== false,
       12
     );
   }, [

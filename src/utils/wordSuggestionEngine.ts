@@ -108,8 +108,15 @@ export function englishSkeleton(word: string): string {
   return out;
 }
 
+export function normalizeBengaliQuery(word: string): string {
+  return word
+    .replace(/\u09AF\u09BC/g, '\u09DF') // য + ় -> য়
+    .replace(/\u09A1\u09BC/g, '\u09DC') // ড + ় -> ড়
+    .replace(/\u09A2\u09BC/g, '\u09DD'); // ঢ + ় -> ঢ়
+}
+
 export function bengaliSkeleton(word: string): string {
-  return word.replace(/[\u09BE-\u09CC\u09CD\u09D7]/g, '') || word;
+  return normalizeBengaliQuery(word).replace(/[\u09BE-\u09CC\u09CD\u09D7]/g, '') || word;
 }
 
 function isEnglishVowel(ch: string): boolean {
@@ -222,10 +229,12 @@ function queryDatabaseDirect(
     return out;
   }
 
-  const q = lang === 'en' ? trimmed.toLowerCase() : trimmed;
+  // Guess Missing Letters is enabled strictly for English; Bengali uses direct prefix suggestions only.
+  const effectiveGuessMissing = lang === 'en' && guessMissingLetters;
+  const q = lang === 'en' ? trimmed.toLowerCase() : normalizeBengaliQuery(trimmed);
   const qChars = Array.from(q);
   const qFirst = qChars[0] || '';
-  const qSkel = lang === 'en' ? englishSkeleton(q) : bengaliSkeleton(q);
+  const qSkel = lang === 'en' ? englishSkeleton(q) : '';
 
   const candidates = new Map<string, DbWordRow>();
 
@@ -245,18 +254,25 @@ function queryDatabaseDirect(
     stmt.free();
   };
 
-  // 1. Exact & Prefix matches
-  addRowsFromStmt(
-    'SELECT word, word_lower, skeleton, freq FROM words WHERE word_lower LIKE ? ORDER BY freq DESC, length(word_lower) ASC LIMIT 45',
-    [`${q}%`]
-  );
+  // 1. Exact & Prefix matches (B-tree indexed for instant lookups on 50k+ word DBs)
+  if (qChars.length === 1) {
+    addRowsFromStmt(
+      'SELECT word, word_lower, skeleton, freq FROM words WHERE first_char = ? ORDER BY freq DESC LIMIT 45',
+      [qFirst]
+    );
+  } else {
+    addRowsFromStmt(
+      'SELECT word, word_lower, skeleton, freq FROM words WHERE word_lower >= ? AND word_lower < ? ORDER BY freq DESC, length(word_lower) ASC LIMIT 60',
+      [q, `${q}\uffff`]
+    );
+  }
 
-  // 2. Guess Missing Letters: Skeleton + First-Char Subsequence candidates
-  if (guessMissingLetters && qChars.length >= 2) {
+  // 2. Guess Missing Letters (English only): Skeleton + First-Char Subsequence candidates
+  if (effectiveGuessMissing && qChars.length >= 2) {
     if (qSkel.length >= 2) {
       addRowsFromStmt(
-        'SELECT word, word_lower, skeleton, freq FROM words WHERE skeleton LIKE ? ORDER BY freq DESC, length(word_lower) ASC LIMIT 60',
-        [`${qSkel}%`]
+        'SELECT word, word_lower, skeleton, freq FROM words WHERE skeleton >= ? AND skeleton < ? ORDER BY freq DESC, length(word_lower) ASC LIMIT 60',
+        [qSkel, `${qSkel}\uffff`]
       );
     }
     addRowsFromStmt(
@@ -278,7 +294,7 @@ function queryDatabaseDirect(
       scored.push({ word: row.word, score });
       continue;
     }
-    if (guessMissingLetters && qChars.length >= 2) {
+    if (effectiveGuessMissing && qChars.length >= 2) {
       const guessScore = scoreGuessMissing(qChars, wChars, qSkel, row, lang);
       if (guessScore > 0) {
         scored.push({ word: row.word, score: guessScore });
@@ -321,10 +337,12 @@ export function queryWordSuggestionsSync(
   guessMissingLetters = true,
   limit = 10
 ): string[] {
+  // Bengali always uses direct prefix/exact suggestions only; English supports Guess Missing Letters.
+  const effectiveGuessMissing = lang === 'en' && guessMissingLetters;
   const nativeConn = getNativeImeConnection();
   const hasNative = Boolean(nativeConn?.queryWordSuggestions);
   const db = dbCache[lang];
-  const cacheKey = `${lang}|${typedWord}|${guessMissingLetters ? 1 : 0}|${limit}|${hasNative ? 'n' : db ? 'd' : 'f'}`;
+  const cacheKey = `${lang}|${typedWord}|${effectiveGuessMissing ? 1 : 0}|${limit}|${hasNative ? 'n' : db ? 'd' : 'f'}`;
   const cached = suggestionQueryCache.get(cacheKey);
   if (cached) {
     // Refresh insertion order for LRU behavior
@@ -347,7 +365,7 @@ export function queryWordSuggestionsSync(
   // 1. Prefer native Android SQLite database query inside IME WebView
   if (nativeConn?.queryWordSuggestions) {
     try {
-      const raw = nativeConn.queryWordSuggestions(lang, typedWord, guessMissingLetters, limit);
+      const raw = nativeConn.queryWordSuggestions(lang, typedWord, effectiveGuessMissing, limit);
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
@@ -362,7 +380,7 @@ export function queryWordSuggestionsSync(
   // 2. Query SQL.js loaded English.db / bengali.db
   if (db) {
     try {
-      return writeCache(queryDatabaseDirect(db, lang, typedWord, guessMissingLetters, limit));
+      return writeCache(queryDatabaseDirect(db, lang, typedWord, effectiveGuessMissing, limit));
     } catch {
       // fallback below
     }
@@ -374,15 +392,15 @@ export function queryWordSuggestionsSync(
   const quickPool = lang === 'bn' ? BENGALI_QUICK_FALLBACK : ENGLISH_QUICK_FALLBACK;
   const trimmed = typedWord.trim();
   if (!trimmed) return writeCache(quickPool.slice(0, limit));
-  const q = lang === 'en' ? trimmed.toLowerCase() : trimmed;
+  const q = lang === 'en' ? trimmed.toLowerCase() : normalizeBengaliQuery(trimmed);
   const qChars = Array.from(q);
-  const qSkel = lang === 'en' ? englishSkeleton(q) : bengaliSkeleton(q);
+  const qSkel = lang === 'en' ? englishSkeleton(q) : '';
 
   const scored = quickPool
     .map((word) => {
-      const wordLower = lang === 'en' ? word.toLowerCase() : word;
+      const wordLower = lang === 'en' ? word.toLowerCase() : normalizeBengaliQuery(word);
       if (wordLower.startsWith(q)) return { word, score: 2600 };
-      if (guessMissingLetters && qChars.length >= 2) {
+      if (effectiveGuessMissing && qChars.length >= 2) {
         const s = scoreGuessMissing(
           qChars,
           Array.from(wordLower),
@@ -390,7 +408,7 @@ export function queryWordSuggestionsSync(
           {
             word,
             wordLower,
-            skeleton: lang === 'en' ? englishSkeleton(word) : bengaliSkeleton(word),
+            skeleton: englishSkeleton(word),
             freq: 900,
           },
           lang

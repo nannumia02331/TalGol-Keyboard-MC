@@ -656,7 +656,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               onChange: (v: boolean) => updateSettings({ floatingMode: v }),
             },
             {
-              label: 'Guess Missing Letters',
+              label: 'Guess Missing Letters (English)',
               checked: settings.guessMissingLetters !== false,
               onChange: (v: boolean) => updateSettings({ guessMissingLetters: v }),
             },

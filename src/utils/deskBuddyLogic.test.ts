@@ -12,6 +12,7 @@ import { INITIAL_TALGOL_STATE } from '../data/defaultData';
 import { mergeWithDefaults } from './storage';
 import {
   clearSuggestionQueryCache,
+  normalizeBengaliQuery,
   queryWordSuggestionsSync,
 } from './wordSuggestionEngine';
 
@@ -90,5 +91,28 @@ describe('RGB Gamer Desk Buddies, Kinematics & Word Suggestion Cache', () => {
     const second = queryWordSuggestionsSync('en', 'ba', true, 6);
     assert.deepEqual(second, first);
     assert.ok(first.length > 0);
+  });
+
+  it('keeps Guess Missing Letters active for English only', () => {
+    clearSuggestionQueryCache();
+    const enFuzzy = queryWordSuggestionsSync('en', 'ncssry', true, 6);
+    assert.ok(enFuzzy.includes('necessary'));
+    const enNoFuzzy = queryWordSuggestionsSync('en', 'ncssry', false, 6);
+    assert.equal(enNoFuzzy.length, 0);
+  });
+
+  it('disables Guess Missing Letters for Bengali and returns prefix suggestions only', () => {
+    clearSuggestionQueryCache();
+    const bnMissing = queryWordSuggestionsSync('bn', 'বলদশ', true, 6);
+    assert.equal(bnMissing.length, 0);
+    const bnPrefix = queryWordSuggestionsSync('bn', 'বাংল', true, 6);
+    assert.ok(bnPrefix.includes('বাংলা'));
+    assert.ok(bnPrefix.includes('বাংলাদেশ'));
+  });
+
+  it('normalizes decomposed Bengali nukta forms to precomposed TalGol characters', () => {
+    assert.equal(normalizeBengaliQuery('প\u09A1\u09BC'), 'পড়');
+    assert.equal(normalizeBengaliQuery('ম\u09BE\u09AF\u09BC\u09BE'), 'মায়া');
+    assert.equal(normalizeBengaliQuery('আষ\u09BE\u09A2\u09BC'), 'আষাঢ়');
   });
 });

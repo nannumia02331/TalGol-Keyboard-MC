@@ -1,10 +1,98 @@
+import math
 import os
 import re
 import sqlite3
+import urllib.request
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DB_DIR = os.path.join(ROOT_DIR, "public", "db")
 os.makedirs(DB_DIR, exist_ok=True)
+
+GOOGLE_10K_URL = "https://raw.githubusercontent.com/first20hours/google-10000-english/master/google-10000-english-no-swears.txt"
+GOOGLE_20K_URL = "https://raw.githubusercontent.com/first20hours/google-10000-english/master/20k.txt"
+BN_FREQ_50K_URL = "https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/bn/bn_50k.txt"
+BN_DICT_40K_URL = "https://raw.githubusercontent.com/MinhasKamal/BengaliDictionary/master/BengaliWordList_40.txt"
+
+ENGLISH_EXTRA_MODERN = [
+    "TalGol", "Keyboard", "Bangla", "Bengali", "Banglish", "Avro", "Bijoy",
+    "Unicode", "WhatsApp", "Facebook", "YouTube", "Instagram", "Telegram",
+    "Messenger", "TikTok", "LinkedIn", "Google", "Android", "iPhone", "Windows",
+    "WiFi", "Bluetooth", "Screenshot", "Wallpaper", "Notification", "Download",
+    "Upload", "Livestream", "Podcast", "Playlist", "Subtitle", "Emoji", "Sticker",
+    "Grammar", "Translate", "Translation", "Paraphrase", "Summarize", "Rewrite",
+    "Bangladesh", "Dhaka", "Gaibandha", "Chattogram", "Chittagong", "Rajshahi",
+    "Khulna", "Sylhet", "Barishal", "Barisal", "Rangpur", "Mymensingh", "Bogura",
+    "Cumilla", "Comilla", "Narayanganj", "Gazipur", "Savar", "Tangail", "Jessore",
+    "Jashore", "Dinajpur", "Kushtia", "Pabna", "Noakhali", "Feni", "Brahmanbaria",
+    "Sirajganj", "Narsingdi", "Jamalpur", "Faridpur", "Satkhira", "Bogra",
+    "Assalamu", "Alaikum", "Waalaikum", "Alhamdulillah", "Mashallah", "Inshallah",
+    "Subhanallah", "Jazakallah", "Ramadan", "Eid", "Namaz", "Salah", "Biryani",
+    "Kacchi", "Fuchka", "Pitha", "Mishti", "Rasmalai", "Hilsa", "Ilish",
+    "Offline", "Online", "Smartphone", "Laptop", "Tablet", "Charger", "Headphone",
+    "Earphone", "Microphone", "Speaker", "Dashboard", "Workflow", "Template",
+    "Calendar", "Reminder", "Bookmark", "Clipboard", "Backspace", "Spacebar",
+    "Autocorrect", "Autocomplete", "Dictionary", "Vocabulary", "Pronunciation",
+    "Punctuation", "Paragraph", "Sentence", "Syllabus", "Assignment", "Presentation",
+    "Scholarship", "Certificate", "Registration", "Verification", "Confirmation",
+    "Subscription", "Transaction", "Invoice", "Receipt", "Password", "Passcode",
+    "Feedback", "Checklist", "Timetable", "Roadtrip", "Staycation", "Mindfulness",
+    "Productivity", "Collaboration", "Sustainability", "Entrepreneur", "Freelancer",
+    "Cybersecurity", "Blockchain", "Cryptocurrency", "Automation", "Optimization",
+    "Personalization", "Customization", "Accessibility", "Compatibility",
+    "Congratulations", "Appreciation", "Encouragement", "Understanding",
+    "Unbelievable", "Unforgettable", "Extraordinary", "Recommended", "Immediately",
+    "Approximately", "Fortunately", "Unfortunately", "Particularly", "Especially",
+    "Significantly", "Successfully", "Independently", "Professionally", "Beautifully",
+]
+
+# Light profanity filter so autocomplete suggestions stay clean
+ENGLISH_BLOCKLIST = {
+    "fuck", "fucking", "fucked", "fucker", "shit", "shitty", "bitch", "bastard",
+    "asshole", "dick", "cock", "pussy", "cunt", "slut", "whore", "nigger",
+    "nigga", "faggot", "porn", "porno", "pornography", "hentai", "xxx", "nude",
+    "nudes", "boobs", "tits", "penis", "vagina", "dildo", "sex", "sexy",
+    "milf", "bdsm", "rape", "rapist", "incest", "anal", "blowjob", "cum",
+    "orgasm", "erotic", "viagra", "cialis", "casino", "poker",
+}
+
+BENGALI_VALID_RE = re.compile(r"^[\u0981-\u09FF]+$")
+BENGALI_HAS_LETTER_RE = re.compile(r"[\u0985-\u09B9\u09CE\u09DC-\u09DF]")
+ENGLISH_VALID_RE = re.compile(r"^[a-zA-Z]+$")
+
+
+def normalize_bengali_word(word: str) -> str:
+    """Normalize Bengali word to TalGol's precomposed characters (য়, ড়, ঢ়)."""
+    w = word.strip().lstrip("\ufeff").replace("\u200c", "").replace("\u200d", "")
+    # Decomposed nukta -> precomposed matching TalGol keyboard keys
+    w = w.replace("\u09AF\u09BC", "\u09DF")  # য + ় -> য়
+    w = w.replace("\u09A1\u09BC", "\u09DC")  # ড + ় -> ড়
+    w = w.replace("\u09A2\u09BC", "\u09DD")  # ঢ + ় -> ঢ়
+    # Remove any leading stray vowel signs, hasanta, visarga, anusvara, chandrabindu
+    w = re.sub(r"^[\u0981-\u0983\u09BC\u09BE-\u09CD\u09D7]+", "", w)
+    return w
+
+
+def is_valid_bengali_word(word: str) -> bool:
+    if not word or len(word) < 2:
+        return word in {"ও", "এ", "আ", "ই", "বা", "না", "মা", "চা", "পা", "হা"}
+    if len(word) > 24:
+        return False
+    if not BENGALI_VALID_RE.match(word):
+        return False
+    if not BENGALI_HAS_LETTER_RE.search(word):
+        return False
+    # Exclude leading combining marks/signs or Bengali digits (০-৯)
+    if re.match(r"^[\u0981-\u0983\u09BC\u09BE-\u09CD\u09D7]", word):
+        return False
+    if re.search(r"[\u09E6-\u09EF]", word):
+        return False
+    return True
+
+
+def fetch_text(url: str, timeout: int = 15) -> str:
+    req = urllib.request.Request(url, headers={"User-Agent": "TalGol-DictBuilder/1.0"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read().decode("utf-8", errors="ignore")
 
 
 def english_skeleton(word: str) -> str:
@@ -14,7 +102,6 @@ def english_skeleton(word: str) -> str:
     first = w[0]
     rest = re.sub(r"[aeiou]", "", w[1:])
     combined = first + rest
-    # Collapse consecutive duplicate letters for fast skeleton comparison
     dedup = []
     for ch in combined:
         if not dedup or dedup[-1] != ch:
@@ -23,9 +110,8 @@ def english_skeleton(word: str) -> str:
 
 
 def bengali_skeleton(word: str) -> str:
-    # Strip dependent vowel signs (kar), hasanta, and nukta for flexible missing-kar guessing
-    stripped = re.sub(r"[\u09BE-\u09CC\u09CD\u09D7]", "", word)
-    return stripped or word
+    # Bengali uses direct prefix/exact suggestions only (no Guess Missing Letters)
+    return ""
 
 
 def build_sqlite_db(db_path: str, rows: list[tuple[str, str, int]], is_english: bool) -> None:
@@ -47,7 +133,7 @@ def build_sqlite_db(db_path: str, rows: list[tuple[str, str, int]], is_english: 
         """
     )
 
-    seen = {}
+    seen: dict[str, tuple[str, str, int]] = {}
     for word, skel, freq in rows:
         clean = word.strip()
         if not clean:
@@ -62,16 +148,22 @@ def build_sqlite_db(db_path: str, rows: list[tuple[str, str, int]], is_english: 
         first_char = lower[0]
         records.append((clean, lower, skel, first_char, freq))
 
+    records.sort(key=lambda r: (-r[4], r[1]))
+
     cur.executemany(
         "INSERT INTO words (word, word_lower, skeleton, first_char, freq) VALUES (?, ?, ?, ?, ?)",
         records,
     )
     cur.execute("CREATE INDEX idx_words_lower ON words(word_lower)")
-    cur.execute("CREATE INDEX idx_words_skeleton ON words(skeleton)")
+    if is_english:
+        cur.execute("CREATE INDEX idx_words_skeleton ON words(skeleton)")
     cur.execute("CREATE INDEX idx_words_first ON words(first_char, freq DESC)")
+    cur.execute("ANALYZE")
     conn.commit()
+    cur.execute("VACUUM")
     conn.close()
-    print(f"Created {db_path} with {len(records)} entries")
+    size_kb = os.path.getsize(db_path) / 1024
+    print(f"Created {db_path} with {len(records)} entries ({size_kb:.1f} KB)")
 
 
 ENGLISH_CORE_HIGH = [
@@ -593,23 +685,123 @@ BENGALI_GENERAL = [
 
 
 def main() -> None:
+    # ===== Build Rich English.db (~20k+ words with missing-letter skeletons) =====
     en_rows: list[tuple[str, str, int]] = []
     for idx, w in enumerate(ENGLISH_CORE_HIGH):
-        freq = 1000 - min(idx, 350)
+        freq = 1000 - min(idx, 200)
+        en_rows.append((w, english_skeleton(w), freq))
+    for idx, w in enumerate(ENGLISH_EXTRA_MODERN):
+        freq = 920 - min(idx, 180)
         en_rows.append((w, english_skeleton(w), freq))
     for idx, w in enumerate(ENGLISH_GENERAL):
-        freq = 600 - min(idx // 3, 450)
-        en_rows.append((w, english_skeleton(w), max(100, freq)))
+        freq = 760 - min(idx // 4, 240)
+        en_rows.append((w, english_skeleton(w), freq))
+
+    try:
+        g10 = fetch_text(GOOGLE_10K_URL).splitlines()
+        total = max(1, len(g10))
+        added_10 = 0
+        for rank, line in enumerate(g10):
+            w = line.strip().lower()
+            if not w or not ENGLISH_VALID_RE.match(w):
+                continue
+            if w in ENGLISH_BLOCKLIST:
+                continue
+            if len(w) == 1 and w not in {"a", "i"}:
+                continue
+            if len(w) > 26:
+                continue
+            # Rank curve: top words ~900 down to ~350
+            ratio = rank / total
+            freq = int(900 - 550 * (ratio ** 0.72))
+            en_rows.append((w, english_skeleton(w), max(350, freq)))
+            added_10 += 1
+        print(f"Loaded {added_10} English words from google-10k")
+    except Exception as exc:
+        print(f"Warning: could not fetch google-10k: {exc}")
+
+    try:
+        g20 = fetch_text(GOOGLE_20K_URL).splitlines()
+        total = max(1, len(g20))
+        added_20 = 0
+        for rank, line in enumerate(g20):
+            w = line.strip().lower()
+            if not w or not ENGLISH_VALID_RE.match(w):
+                continue
+            if w in ENGLISH_BLOCKLIST:
+                continue
+            if len(w) < 2 or len(w) > 26:
+                continue
+            ratio = rank / total
+            freq = int(520 - 390 * ratio)
+            en_rows.append((w, english_skeleton(w), max(120, freq)))
+            added_20 += 1
+        print(f"Loaded {added_20} English words from google-20k")
+    except Exception as exc:
+        print(f"Warning: could not fetch google-20k: {exc}")
 
     build_sqlite_db(os.path.join(DB_DIR, "English.db"), en_rows, is_english=True)
 
+    # ===== Build Rich bengali.db (~35k+ precomposed-normalized Bengali words) =====
     bn_rows: list[tuple[str, str, int]] = []
     for idx, w in enumerate(BENGALI_CORE_HIGH):
-        freq = 1000 - min(idx * 2, 400)
-        bn_rows.append((w, bengali_skeleton(w), freq))
+        nw = normalize_bengali_word(w)
+        if not nw:
+            continue
+        freq = 1000 - min(idx, 200)
+        bn_rows.append((nw, bengali_skeleton(nw), freq))
     for idx, w in enumerate(BENGALI_GENERAL):
-        freq = 550 - min(idx // 2, 400)
-        bn_rows.append((w, bengali_skeleton(w), max(100, freq)))
+        nw = normalize_bengali_word(w)
+        if not nw:
+            continue
+        freq = 780 - min(idx // 2, 180)
+        bn_rows.append((nw, bengali_skeleton(nw), freq))
+
+    try:
+        bn_freq_lines = fetch_text(BN_FREQ_50K_URL).splitlines()
+        added_bn_freq = 0
+        max_log = 1.0
+        parsed_bn: list[tuple[str, int]] = []
+        for line in bn_freq_lines:
+            parts = line.strip().split()
+            if len(parts) < 2:
+                continue
+            raw_word = normalize_bengali_word(parts[0])
+            if not is_valid_bengali_word(raw_word):
+                continue
+            try:
+                count = int(parts[1])
+            except ValueError:
+                continue
+            if count < 4:
+                continue
+            parsed_bn.append((raw_word, count))
+        if parsed_bn:
+            max_log = max(1.0, math.log1p(parsed_bn[0][1]))
+        for raw_word, count in parsed_bn:
+            # Map real log frequency to 260..920
+            norm = math.log1p(count) / max_log
+            freq = int(260 + 660 * (norm ** 0.85))
+            bn_rows.append((raw_word, bengali_skeleton(raw_word), min(920, max(260, freq))))
+            added_bn_freq += 1
+        print(f"Loaded {added_bn_freq} Bengali words from bn_50k")
+    except Exception as exc:
+        print(f"Warning: could not fetch bn_50k: {exc}")
+
+    try:
+        bn_dict_lines = fetch_text(BN_DICT_40K_URL).splitlines()
+        added_bn_dict = 0
+        for idx, line in enumerate(bn_dict_lines):
+            raw_word = normalize_bengali_word(line)
+            if not is_valid_bengali_word(raw_word):
+                continue
+            # Lower baseline so real-world frequent words rank above rare dictionary entries
+            freq = max(120, 230 - min(idx // 400, 100))
+            bn_rows.append((raw_word, bengali_skeleton(raw_word), freq))
+            added_bn_dict += 1
+        print(f"Loaded {added_bn_dict} Bengali words from BengaliWordList_40")
+    except Exception as exc:
+        print(f"Warning: could not fetch BengaliWordList_40: {exc}")
 
     build_sqlite_db(os.path.join(DB_DIR, "bengali.db"), bn_rows, is_english=False)
 
