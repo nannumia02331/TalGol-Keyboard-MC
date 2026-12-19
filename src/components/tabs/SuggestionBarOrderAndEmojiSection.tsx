@@ -226,6 +226,7 @@ export const SuggestionBarOrderAndEmojiSection: React.FC<
     STUDIO_FUNCTION_KEYS.find((p) => p.id === 'undo')?.id || 'undo'
   );
   const [selectedIconId, setSelectedIconId] = useState<string>('undo');
+  const [iconStyleFilter, setIconStyleFilter] = useState<'all' | 'color' | 'mono'>('all');
   const [fnSearchQuery, setFnSearchQuery] = useState('');
   const [draggedIdx, setDraggedIdx] = useState<number | null>(null);
   const [selectedForSwipeId, setSelectedForSwipeId] = useState<SuggestionToolId | null>(null);
@@ -803,15 +804,53 @@ export const SuggestionBarOrderAndEmojiSection: React.FC<
 
                 {/* 2. Choose Icon */}
                 <div>
-                  <label className="block text-xs font-bold text-slate-800 mb-1.5">
-                    2. Choose Tool Icon ({SUGGESTION_CUSTOM_ICON_OPTIONS.length} Colorful SVG Icons)
-                  </label>
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <label className="text-xs font-bold text-slate-800">
+                      2. Choose Tool Icon
+                    </label>
+                    <div className="flex items-center gap-1 p-0.5 rounded-lg bg-slate-100 border border-slate-200">
+                      {([
+                        { id: 'all', label: `All (${SUGGESTION_CUSTOM_ICON_OPTIONS.length})` },
+                        {
+                          id: 'color',
+                          label: `Color (${SUGGESTION_CUSTOM_ICON_OPTIONS.filter((o) => o.style !== 'mono').length})`,
+                        },
+                        {
+                          id: 'mono',
+                          label: `B&W (${SUGGESTION_CUSTOM_ICON_OPTIONS.filter((o) => o.style === 'mono').length})`,
+                        },
+                      ] as const).map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          data-testid={`icon-filter-${tab.id}`}
+                          onClick={() => setIconStyleFilter(tab.id)}
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors ${
+                            iconStyleFilter === tab.id
+                              ? tab.id === 'mono'
+                                ? 'bg-slate-900 text-white shadow-2xs'
+                                : 'bg-white text-cyan-700 shadow-2xs'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                   <div
                     data-testid="choose-tool-icon-grid"
                     className="grid grid-cols-5 sm:grid-cols-7 gap-2 p-2.5 border border-slate-200 rounded-2xl bg-gradient-to-br from-slate-50 to-indigo-50/35 max-h-48 overflow-y-auto"
                   >
-                    {SUGGESTION_CUSTOM_ICON_OPTIONS.map((iconOpt) => {
+                    {SUGGESTION_CUSTOM_ICON_OPTIONS.filter((opt) =>
+                      iconStyleFilter === 'all'
+                        ? true
+                        : iconStyleFilter === 'mono'
+                        ? opt.style === 'mono'
+                        : opt.style !== 'mono'
+                    ).map((iconOpt) => {
                       const isSelected = iconOpt.id === selectedIconId;
+                      const isMono = iconOpt.style === 'mono';
                       return (
                         <button
                           key={iconOpt.id}
@@ -820,7 +859,11 @@ export const SuggestionBarOrderAndEmojiSection: React.FC<
                           title={iconOpt.label}
                           className={`h-11 rounded-xl flex items-center justify-center transition-all ${
                             isSelected
-                              ? 'bg-cyan-50 ring-2 ring-cyan-500 scale-105 shadow-sm'
+                              ? isMono
+                                ? 'bg-slate-900 text-white ring-2 ring-slate-500 scale-105 shadow-sm'
+                                : 'bg-cyan-50 ring-2 ring-cyan-500 scale-105 shadow-sm'
+                              : isMono
+                              ? 'bg-white border border-slate-300/90 text-slate-900 hover:bg-slate-100 hover:border-slate-500 hover:scale-105 shadow-2xs'
                               : 'bg-white border border-slate-200/80 hover:border-cyan-300 hover:scale-105 shadow-2xs'
                           }`}
                         >

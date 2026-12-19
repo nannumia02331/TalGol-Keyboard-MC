@@ -95,7 +95,7 @@ export const HomeCardGrid: React.FC<HomeCardGridProps> = ({ state, onSelectTab }
           />
         </div>
         <p className="text-sm sm:text-base font-bold tracking-tight text-teal-800 bg-gradient-to-r from-teal-700 via-indigo-700 to-emerald-700 bg-clip-text text-transparent px-2">
-          “কথা জমলে লিখুন অল্প কথায়, বিনা বাঁধায়”
+          “কথা জমলে লিখুন অল্প কথায়, বিনা বাধায়”
         </p>
       </div>
 
