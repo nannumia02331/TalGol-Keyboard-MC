@@ -687,6 +687,27 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
   selectionAnchorRef.current = selectionAnchor;
   const selectionModeRef = useRef(selectionMode);
   selectionModeRef.current = selectionMode;
+  const isProgrammaticSelectionRef = useRef(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const w = window as unknown as {
+      __talgolSelectionModeChanged?: (active: boolean) => void;
+    };
+    const prev = w.__talgolSelectionModeChanged;
+    w.__talgolSelectionModeChanged = (active: boolean) => {
+      selectionModeRef.current = Boolean(active);
+      setSelectionMode(Boolean(active));
+      if (!active) {
+        selectionAnchorRef.current = null;
+        setSelectionAnchor(null);
+      }
+      prev?.(active);
+    };
+    return () => {
+      w.__talgolSelectionModeChanged = prev;
+    };
+  }, []);
   const insertStringRef = useRef<(str: string, replaceBeforeCount?: number, isVoice?: boolean) => void>(() => {});
   const keyGesturePointerRef = useRef<{
     keyId: string;
@@ -1605,12 +1626,18 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
     requestAnimationFrame(() => {
       const ta = textareaRef.current;
       if (!ta) return;
+      isProgrammaticSelectionRef.current = true;
       ta.focus({ preventScroll: true });
       const activeMode = selectionModeRef.current;
       const anchor = selectionAnchorRef.current;
       const s = activeMode && anchor !== null ? Math.min(anchor, clamped) : clamped;
       const e = activeMode && anchor !== null ? Math.max(anchor, clamped) : clamped;
-      ta.setSelectionRange(s, e);
+      const dir: 'forward' | 'backward' =
+        activeMode && anchor !== null && clamped < anchor ? 'backward' : 'forward';
+      ta.setSelectionRange(s, e, dir);
+      requestAnimationFrame(() => {
+        isProgrammaticSelectionRef.current = false;
+      });
     });
   }, []);
 
@@ -2494,22 +2521,32 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
           setVoiceRanges([]);
           commitTextChange('', 0);
           break;
-        case 'Toggle selection':
-          setSelectionMode((prev) => {
-            const next = !prev;
-            selectionModeRef.current = next;
-            if (next) {
-              const anchorPos = cursorRef.current;
-              selectionAnchorRef.current = anchorPos;
-              setSelectionAnchor(anchorPos);
-            } else {
-              selectionAnchorRef.current = null;
-              setSelectionAnchor(null);
-            }
-            showToast(next ? 'Selection Mode ON' : 'Selection Mode OFF');
-            return next;
-          });
+        case 'Toggle selection': {
+          const next = !selectionModeRef.current;
+          selectionModeRef.current = next;
+          setSelectionMode(next);
+          if (nativeConn?.performEditAction) {
+            nativeConn.performEditAction(next ? 'Toggle selection ON' : 'Toggle selection OFF');
+          }
+          if (next) {
+            const ta = !imeOnlyMode ? textareaRef.current : null;
+            const livePos = ta
+              ? ta.selectionDirection === 'backward'
+                ? ta.selectionStart ?? cursorRef.current
+                : ta.selectionEnd ?? cursorRef.current
+              : cursorRef.current;
+            const anchorPos = Math.max(0, Math.min(textRef.current.length, livePos));
+            cursorRef.current = anchorPos;
+            setCursor(anchorPos);
+            selectionAnchorRef.current = anchorPos;
+            setSelectionAnchor(anchorPos);
+          } else {
+            selectionAnchorRef.current = null;
+            setSelectionAnchor(null);
+          }
+          showToast(next ? 'Selection Mode ON' : 'Selection Mode OFF');
           break;
+        }
         case 'Left': {
           if (nativeConn?.performEditAction) {
             nativeConn.performEditAction('Left');
@@ -4115,6 +4152,8 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                 nextVal.length === prevVal.length + 1 &&
                 nextCaret > 0 &&
                 nextVal[nextCaret - 1] === ' ';
+              textRef.current = nextVal;
+              cursorRef.current = nextCaret;
               setText(nextVal);
               setCursor(nextCaret);
               if (
@@ -4129,8 +4168,13 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
               }
             }}
             onSelect={(e) => {
+              if (isProgrammaticSelectionRef.current) return;
               const target = e.currentTarget;
-              setCursor(target.selectionStart ?? 0);
+              const start = target.selectionStart ?? 0;
+              const end = target.selectionEnd ?? start;
+              const activePos = target.selectionDirection === 'backward' ? start : end;
+              cursorRef.current = activePos;
+              setCursor(activePos);
             }}
             onCopy={(e) => {
               const ta = e.currentTarget;

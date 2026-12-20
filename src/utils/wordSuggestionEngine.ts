@@ -2,6 +2,7 @@ import initSqlJs, { Database, SqlJsStatic } from 'sql.js';
 import { getNativeImeConnection } from './androidBridge';
 import {
   BanglishDictEntry,
+  createEmptyUserDictionary,
   filterUserBanglishSuggestions,
   filterUserDictionarySuggestions,
   insertBanglishEntryIntoStore,
@@ -301,6 +302,85 @@ export function importUserDictionaryData(payload: unknown): {
     totalEn: store.en.length,
     totalBanglish: (store.banglish ?? []).length,
   };
+}
+
+export function replaceUserDictionaryData(payload: unknown): {
+  totalBn: number;
+  totalEn: number;
+  totalBanglish: number;
+} {
+  if (!payload || typeof payload !== 'object') {
+    throw new Error('Invalid dictionary backup JSON');
+  }
+  const obj = payload as Record<string, unknown>;
+  const wordsObj = (obj.words && typeof obj.words === 'object' ? obj.words : obj) as Record<
+    string,
+    unknown
+  >;
+
+  const hasBn = Array.isArray(wordsObj.bn);
+  const hasEn = Array.isArray(wordsObj.en);
+  const hasBanglish = Array.isArray(wordsObj.banglish);
+  if (!hasBn && !hasEn && !hasBanglish) {
+    throw new Error('No Bengali, English, or Banglish word arrays found');
+  }
+
+  let nextStore = createEmptyUserDictionary();
+  const nativeConn = getNativeImeConnection();
+
+  const ingest = (list: unknown, lang: DictLang) => {
+    if (!Array.isArray(list)) return;
+    for (const rawItem of list) {
+      if (typeof rawItem !== 'string') continue;
+      const res = insertWordIntoStore(nextStore, lang, rawItem);
+      if (res.added && res.word) {
+        nextStore = res.nextStore;
+        if (nativeConn?.addUserWord) {
+          try {
+            nativeConn.addUserWord(lang, res.word);
+          } catch {
+            // ignore native sync error
+          }
+        }
+      }
+    }
+  };
+
+  if (hasBn) ingest(wordsObj.bn, 'bn');
+  if (hasEn) ingest(wordsObj.en, 'en');
+  if (hasBanglish && Array.isArray(wordsObj.banglish)) {
+    for (const rawItem of wordsObj.banglish) {
+      if (!rawItem || typeof rawItem !== 'object') continue;
+      const rec = rawItem as Partial<BanglishDictEntry>;
+      if (typeof rec.banglish !== 'string' || typeof rec.bangla !== 'string') continue;
+      const res = insertBanglishEntryIntoStore(nextStore, rec.banglish, rec.bangla);
+      if (res.added) {
+        nextStore = res.nextStore;
+      }
+    }
+  }
+
+  userDictStore = nextStore;
+  saveUserDictionaryToStorage(nextStore);
+  notifyDbReady();
+
+  return {
+    totalBn: nextStore.bn.length,
+    totalEn: nextStore.en.length,
+    totalBanglish: (nextStore.banglish ?? []).length,
+  };
+}
+
+export function resetUserDictionary(): {
+  totalBn: number;
+  totalEn: number;
+  totalBanglish: number;
+} {
+  const empty = createEmptyUserDictionary();
+  userDictStore = empty;
+  saveUserDictionaryToStorage(empty);
+  notifyDbReady();
+  return { totalBn: 0, totalEn: 0, totalBanglish: 0 };
 }
 
 function mergeUserWordsIntoSuggestions(

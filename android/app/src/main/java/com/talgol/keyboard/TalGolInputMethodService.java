@@ -40,8 +40,38 @@ public class TalGolInputMethodService extends InputMethodService {
     private ClipboardManager clipboardManager;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private boolean floatingActive = false;
+    private boolean selectionMode = false;
     private int currentDockedHeightPx = 0;
     private final Rect floatingTouchableRect = new Rect();
+
+    private void notifySelectionModeChanged(boolean active) {
+        if (imeWebView == null) return;
+        mainHandler.post(() -> {
+            if (imeWebView != null) {
+                imeWebView.evaluateJavascript(
+                        "window.__talgolSelectionModeChanged && window.__talgolSelectionModeChanged(" + active + ");",
+                        null
+                );
+            }
+        });
+    }
+
+    private void sendNavKey(InputConnection ic, int keyCode, int extraMeta) {
+        long now = SystemClock.uptimeMillis();
+        if (selectionMode) {
+            int shiftMeta = KeyEvent.META_SHIFT_ON | KeyEvent.META_SHIFT_LEFT_ON;
+            int combinedMeta = extraMeta | shiftMeta;
+            ic.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SHIFT_LEFT, 0, shiftMeta));
+            ic.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0, combinedMeta));
+            ic.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0, combinedMeta));
+            ic.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SHIFT_LEFT, 0, 0));
+        } else if (extraMeta != 0) {
+            ic.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0, extraMeta));
+            ic.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0, extraMeta));
+        } else {
+            sendDownUpKeyEvents(keyCode);
+        }
+    }
 
     private final ClipboardManager.OnPrimaryClipChangedListener clipChangedListener = () -> {
         captureCurrentSystemClip(true);
@@ -177,9 +207,22 @@ public class TalGolInputMethodService extends InputMethodService {
     @Override
     public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
+        if (!restarting && selectionMode) {
+            selectionMode = false;
+            notifySelectionModeChanged(false);
+        }
         captureCurrentSystemClip(true);
         if (imeWebView != null) {
             imeWebView.evaluateJavascript("window.dispatchEvent(new Event('focus'));", null);
+        }
+    }
+
+    @Override
+    public void onFinishInput() {
+        super.onFinishInput();
+        if (selectionMode) {
+            selectionMode = false;
+            notifySelectionModeChanged(false);
         }
     }
 
@@ -318,10 +361,20 @@ public class TalGolInputMethodService extends InputMethodService {
                     ic.performContextMenuAction(android.R.id.selectAll);
                     break;
                 case "delete all":
+                    selectionMode = false;
                     ic.beginBatchEdit();
                     ic.performContextMenuAction(android.R.id.selectAll);
                     ic.commitText("", 1);
                     ic.endBatchEdit();
+                    break;
+                case "Toggle selection":
+                    selectionMode = !selectionMode;
+                    break;
+                case "Toggle selection ON":
+                    selectionMode = true;
+                    break;
+                case "Toggle selection OFF":
+                    selectionMode = false;
                     break;
                 case "Delete next word": {
                     CharSequence selected = ic.getSelectedText(0);
@@ -378,34 +431,42 @@ public class TalGolInputMethodService extends InputMethodService {
                     break;
                 }
                 case "Left":
-                    sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_LEFT);
+                    sendNavKey(ic, KeyEvent.KEYCODE_DPAD_LEFT, 0);
                     break;
                 case "Right":
-                    sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_RIGHT);
+                    sendNavKey(ic, KeyEvent.KEYCODE_DPAD_RIGHT, 0);
                     break;
-                case "Word left": {
-                    long now = SystemClock.uptimeMillis();
-                    ic.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, 0, KeyEvent.META_CTRL_ON));
-                    ic.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_LEFT, 0, KeyEvent.META_CTRL_ON));
+                case "Word left":
+                    sendNavKey(ic, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.META_CTRL_ON | KeyEvent.META_CTRL_LEFT_ON);
                     break;
-                }
-                case "Word right": {
-                    long now = SystemClock.uptimeMillis();
-                    ic.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, 0, KeyEvent.META_CTRL_ON));
-                    ic.sendKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_RIGHT, 0, KeyEvent.META_CTRL_ON));
+                case "Word right":
+                    sendNavKey(ic, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.META_CTRL_ON | KeyEvent.META_CTRL_LEFT_ON);
                     break;
-                }
                 case "Up":
-                    sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_UP);
+                    sendNavKey(ic, KeyEvent.KEYCODE_DPAD_UP, 0);
                     break;
                 case "Down":
-                    sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_DOWN);
+                    sendNavKey(ic, KeyEvent.KEYCODE_DPAD_DOWN, 0);
                     break;
                 case "Move HOME":
-                    sendDownUpKeyEvents(KeyEvent.KEYCODE_MOVE_HOME);
+                case "Cursor move line start":
+                    sendNavKey(ic, KeyEvent.KEYCODE_MOVE_HOME, 0);
                     break;
                 case "Move END":
-                    sendDownUpKeyEvents(KeyEvent.KEYCODE_MOVE_END);
+                case "Cursor move line end":
+                    sendNavKey(ic, KeyEvent.KEYCODE_MOVE_END, 0);
+                    break;
+                case "Cursor move document start":
+                    sendNavKey(ic, KeyEvent.KEYCODE_MOVE_HOME, KeyEvent.META_CTRL_ON | KeyEvent.META_CTRL_LEFT_ON);
+                    break;
+                case "Cursor move document end":
+                    sendNavKey(ic, KeyEvent.KEYCODE_MOVE_END, KeyEvent.META_CTRL_ON | KeyEvent.META_CTRL_LEFT_ON);
+                    break;
+                case "Cursor move page up":
+                    sendNavKey(ic, KeyEvent.KEYCODE_PAGE_UP, 0);
+                    break;
+                case "Cursor move page down":
+                    sendNavKey(ic, KeyEvent.KEYCODE_PAGE_DOWN, 0);
                     break;
                 default:
                     break;
