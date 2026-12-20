@@ -627,7 +627,7 @@ export const TalGolTaskMenuPanel: React.FC<TalGolTaskMenuPanelProps> = ({
         return;
       case 'theme_studio':
         onClose();
-        onNavigateTab('theme_studio');
+        onNavigateTab('talgol_themes');
         return;
       case 'size':
         onClose();

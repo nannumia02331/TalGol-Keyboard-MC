@@ -691,7 +691,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           ))}
 
           {/* Spacebar Swipe Settings */}
-          <div className="py-3 space-y-2.5">
+          <div className="py-3 space-y-2.5" data-testid="spacebar-short-swipe-settings">
             <div className="flex items-center justify-between gap-4">
               <div className="text-sm font-semibold text-slate-900">
                 Spacebar short Press Swipe
@@ -712,32 +712,59 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               </button>
             </div>
             {(settings.spacebarSwipeEnabled ?? settings.spacebarCursorSwipe !== false) && (
-              <div className="flex flex-wrap items-center gap-2 pl-1">
+              <div className="space-y-2 pl-1">
                 {(
                   [
-                    { id: 'cursor', label: 'Cursor Swipe' },
-                    { id: 'change_language', label: 'Change Language' },
-                  ] as const
-                ).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => updateSettings({ spacebarSwipeAction: opt.id })}
-                    className={`px-2 py-0.5 rounded-lg text-xs font-semibold border transition-colors ${
-                      (settings.spacebarSwipeAction ?? 'cursor') === opt.id
-                        ? 'border-teal-600 bg-teal-50 text-teal-800'
-                        : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
+                    {
+                      dir: 'left' as const,
+                      label: 'Left Swipe',
+                      value: settings.spacebarSwipeLeftAction ?? settings.spacebarSwipeAction ?? 'cursor',
+                      onSelect: (id: 'cursor' | 'change_language') =>
+                        updateSettings({ spacebarSwipeLeftAction: id }),
+                    },
+                    {
+                      dir: 'right' as const,
+                      label: 'Right Swipe',
+                      value: settings.spacebarSwipeRightAction ?? settings.spacebarSwipeAction ?? 'cursor',
+                      onSelect: (id: 'cursor' | 'change_language') =>
+                        updateSettings({ spacebarSwipeRightAction: id }),
+                    },
+                  ]
+                ).map((row) => (
+                  <div key={row.dir} className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-700 min-w-[76px]">
+                      {row.dir === 'left' ? '← Left Swipe' : 'Right Swipe →'}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {(
+                        [
+                          { id: 'change_language', label: 'Change Language' },
+                          { id: 'cursor', label: 'Cursor Swipe' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          data-testid={`spacebar-short-${row.dir}-${opt.id}`}
+                          onClick={() => row.onSelect(opt.id)}
+                          className={`px-2 py-0.5 rounded-lg text-xs font-semibold border transition-colors ${
+                            row.value === opt.id
+                              ? 'border-teal-600 bg-teal-50 text-teal-800'
+                              : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 ))}
               </div>
             )}
           </div>
 
           {/* Spacebar Long Press Swipe Settings */}
-          <div className="py-3 space-y-2.5">
+          <div className="py-3 space-y-2.5" data-testid="spacebar-long-swipe-settings">
             <div className="flex items-center justify-between gap-4">
               <div className="text-sm font-semibold text-slate-900">
                 Spacebar Long Press Swipe
@@ -759,25 +786,58 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               </button>
             </div>
             {settings.spacebarLongPressSwipeEnabled !== false && (
-              <div className="flex flex-wrap items-center gap-2 pl-1">
+              <div className="space-y-2 pl-1">
                 {(
                   [
-                    { id: 'cursor', label: 'Cursor Swipe' },
-                    { id: 'change_language', label: 'Change Language' },
-                  ] as const
-                ).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => updateSettings({ spacebarLongPressSwipeAction: opt.id })}
-                    className={`px-2 py-0.5 rounded-lg text-xs font-semibold border transition-colors ${
-                      (settings.spacebarLongPressSwipeAction ?? 'change_language') === opt.id
-                        ? 'border-indigo-600 bg-indigo-50 text-indigo-800'
-                        : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
+                    {
+                      dir: 'left' as const,
+                      label: 'Left Swipe',
+                      value:
+                        settings.spacebarLongPressSwipeLeftAction ??
+                        settings.spacebarLongPressSwipeAction ??
+                        'change_language',
+                      onSelect: (id: 'cursor' | 'change_language') =>
+                        updateSettings({ spacebarLongPressSwipeLeftAction: id }),
+                    },
+                    {
+                      dir: 'right' as const,
+                      label: 'Right Swipe',
+                      value:
+                        settings.spacebarLongPressSwipeRightAction ??
+                        settings.spacebarLongPressSwipeAction ??
+                        'change_language',
+                      onSelect: (id: 'cursor' | 'change_language') =>
+                        updateSettings({ spacebarLongPressSwipeRightAction: id }),
+                    },
+                  ]
+                ).map((row) => (
+                  <div key={row.dir} className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-700 min-w-[76px]">
+                      {row.dir === 'left' ? '← Left Swipe' : 'Right Swipe →'}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {(
+                        [
+                          { id: 'change_language', label: 'Change Language' },
+                          { id: 'cursor', label: 'Cursor Swipe' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          data-testid={`spacebar-long-${row.dir}-${opt.id}`}
+                          onClick={() => row.onSelect(opt.id)}
+                          className={`px-2 py-0.5 rounded-lg text-xs font-semibold border transition-colors ${
+                            row.value === opt.id
+                              ? 'border-indigo-600 bg-indigo-50 text-indigo-800'
+                              : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 ))}
               </div>
             )}

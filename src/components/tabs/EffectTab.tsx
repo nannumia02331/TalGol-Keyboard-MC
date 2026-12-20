@@ -73,6 +73,7 @@ import {
   KeyHopTrailSection,
   SpacebarAquariumSection,
 } from './KeyHopAndPondSections';
+import { KeyboardSceneEffectsSection } from './KeyboardSceneEffectsSection';
 
 interface EffectTabProps {
   state: TalGolState;
@@ -86,6 +87,7 @@ type EffectTabSectionId =
   | 'spacebar_melody'
   | 'key_hop_trail'
   | 'spacebar_aquarium'
+  | 'keyboard_scenes'
   | 'press_anim'
   | 'press_fx'
   | 'top_shape'
@@ -219,6 +221,7 @@ export const EffectTab: React.FC<EffectTabProps> = memo(({
     spacebar_melody: false,
     key_hop_trail: false,
     spacebar_aquarium: false,
+    keyboard_scenes: false,
     press_anim: false,
     press_fx: false,
     top_shape: false,
@@ -309,6 +312,47 @@ export const EffectTab: React.FC<EffectTabProps> = memo(({
 
   return (
     <div className="space-y-4 pb-12">
+      {/* Horizontal Scrollable Effect Quick-Jump Bar */}
+      <div
+        data-testid="effect-horizontal-nav"
+        className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1"
+      >
+        {(
+          [
+            { id: 'keyboard_scenes', label: '🎆 Key Press Scenes' },
+            { id: 'spacebar_aquarium', label: '🌊 Pond & Fish' },
+            { id: 'key_hop_trail', label: '⚽ Key Hop Trail' },
+            { id: 'spacebar_melody', label: '🎵 Melody' },
+            { id: 'press_fx', label: '✨ Press FX' },
+            { id: 'press_anim', label: '⚡ Press Anim' },
+            { id: 'sug_bar', label: '🎨 Sug Bar' },
+            { id: 'top_shape', label: '🧩 Top Shape' },
+            { id: 'toolbar_outline', label: '🌈 Toolbar Glow' },
+            { id: 'effect_3d', label: '🧊 3D' },
+            { id: 'popup', label: '💬 Popup' },
+          ] as Array<{ id: EffectTabSectionId; label: string }>
+        ).map((item) => {
+          const isOpen = openSections[item.id];
+          return (
+            <button
+              key={item.id}
+              type="button"
+              data-testid={`effect-pill-${item.id}`}
+              onClick={() => {
+                setOpenSections((prev) => ({ ...prev, [item.id]: !prev[item.id] }));
+              }}
+              className={`px-3 py-1.5 rounded-xl border text-[11.5px] font-bold shrink-0 whitespace-nowrap transition-all ${
+                isOpen
+                  ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              {item.label}
+            </button>
+          );
+        })}
+      </div>
+
       {/* 0. Suggestion Bar Style & 36 Themes Accordion */}
       <div className="bg-teal-50/45 border border-teal-200 rounded-2xl shadow-xs overflow-hidden transition-colors">
         <button
@@ -477,6 +521,54 @@ export const EffectTab: React.FC<EffectTabProps> = memo(({
             <SpacebarAquariumSection
               config={effect.spacebarAquarium}
               onUpdateConfig={(next) => updateEffect({ spacebarAquarium: next })}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* 0.8 Full-Keyboard Key Press Scene Effects Accordion */}
+      <div
+        data-testid="effect-keyboard-scenes-accordion"
+        className="bg-indigo-50/45 border border-indigo-200 rounded-2xl shadow-xs overflow-hidden transition-colors"
+      >
+        <button
+          type="button"
+          onClick={() => toggleSection('keyboard_scenes')}
+          className="w-full p-4 sm:p-5 flex items-center justify-between gap-3 text-left bg-gradient-to-r from-indigo-50/90 to-white hover:bg-indigo-50 transition-colors"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 via-fuchsia-500 to-amber-500 text-white flex items-center justify-center shrink-0 shadow-sm">
+              <Sparkles className="w-5 h-5" />
+            </div>
+            <div className="flex items-center gap-2 min-w-0 flex-wrap">
+              <h2 className="text-sm sm:text-base font-bold text-slate-900 truncate">
+                Key Press Effect Scenes
+              </h2>
+              <span
+                className={`px-2 py-0.5 rounded-lg text-[10px] font-bold shrink-0 ${
+                  effect.keyboardSceneEffects?.rules?.length
+                    ? 'bg-indigo-100 text-indigo-800'
+                    : 'bg-slate-100 text-slate-700'
+                }`}
+              >
+                {effect.keyboardSceneEffects?.rules?.length ?? 0} Rules
+              </span>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/80 border border-indigo-200/80 text-indigo-800 text-[11px] font-semibold shrink-0">
+            <span>{openSections.keyboard_scenes ? 'Hide' : 'Show'}</span>
+            {openSections.keyboard_scenes ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+          </div>
+        </button>
+
+        {openSections.keyboard_scenes && (
+          <div className="p-4 sm:p-6 border-t border-indigo-100 bg-white/75">
+            <KeyboardSceneEffectsSection
+              layouts={state.layouts}
+              activePreviewLayoutId={activePreviewLayoutId}
+              config={effect.keyboardSceneEffects}
+              onSelectPreviewLayout={onSelectPreviewLayout}
+              onUpdateConfig={(next) => updateEffect({ keyboardSceneEffects: next })}
             />
           </div>
         )}

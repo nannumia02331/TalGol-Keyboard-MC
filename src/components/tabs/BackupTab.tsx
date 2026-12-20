@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
+  BookOpen,
   Check,
   Download,
   Folder,
@@ -32,6 +33,13 @@ import { parseExternalPlayStoreTheme } from '../../utils/playStoreThemeBridge';
 import { downloadJsonFile, mergeWithDefaults } from '../../utils/storage';
 import { importThemesWithScope } from '../../utils/themeLayoutTargeting';
 import {
+  exportUserDictionaryData,
+  getUserDictionaryWords,
+  importUserDictionaryData,
+  onSuggestionDbReady,
+  SuggestionLang,
+} from '../../utils/wordSuggestionEngine';
+import {
   ThemeBackupDialog,
   ThemeImportDialog,
 } from '../ThemeLayoutSelectionDialogs';
@@ -45,7 +53,8 @@ type BackupFolder =
   | 'backup/theme'
   | 'backup/layout'
   | 'backup/settings'
-  | 'backup/full';
+  | 'backup/full'
+  | 'backup/dictionary';
 
 export const BackupTab: React.FC<BackupTabProps> = ({ state, onUpdateState }) => {
   const [selectedThemeId, setSelectedThemeId] = useState<string>(
@@ -73,13 +82,19 @@ export const BackupTab: React.FC<BackupTabProps> = ({ state, onUpdateState }) =>
     'backup/layout': [],
     'backup/settings': [],
     'backup/full': [],
+    'backup/dictionary': [],
   });
+  const [dictCounts, setDictCounts] = useState(() => ({
+    bn: getUserDictionaryWords('bn').length,
+    en: getUserDictionaryWords('en').length,
+  }));
   const [pickerFolder, setPickerFolder] = useState<BackupFolder | null>(null);
 
   const themeFileInputRef = useRef<HTMLInputElement | null>(null);
   const layoutFileInputRef = useRef<HTMLInputElement | null>(null);
   const settingsFileInputRef = useRef<HTMLInputElement | null>(null);
   const fullFileInputRef = useRef<HTMLInputElement | null>(null);
+  const dictFileInputRef = useRef<HTMLInputElement | null>(null);
   const pendingBackupRef = useRef<{
     folder: BackupFolder;
     fileName: string;
@@ -115,6 +130,7 @@ export const BackupTab: React.FC<BackupTabProps> = ({ state, onUpdateState }) =>
       'backup/layout': listNativeBackupFiles('backup/layout'),
       'backup/settings': listNativeBackupFiles('backup/settings'),
       'backup/full': listNativeBackupFiles('backup/full'),
+      'backup/dictionary': listNativeBackupFiles('backup/dictionary'),
     });
   }, [showStatus]);
 
@@ -122,7 +138,16 @@ export const BackupTab: React.FC<BackupTabProps> = ({ state, onUpdateState }) =>
     refreshNativeStatus();
     const onFocus = () => refreshNativeStatus();
     window.addEventListener('focus', onFocus);
-    return () => window.removeEventListener('focus', onFocus);
+    const unsubDict = onSuggestionDbReady(() => {
+      setDictCounts({
+        bn: getUserDictionaryWords('bn').length,
+        en: getUserDictionaryWords('en').length,
+      });
+    });
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      unsubDict();
+    };
   }, [refreshNativeStatus]);
 
   useEffect(() => {
@@ -326,9 +351,31 @@ export const BackupTab: React.FC<BackupTabProps> = ({ state, onUpdateState }) =>
     performSave('backup/full', `TalGol_Full_Backup_${dateStamp}`, fullBundle);
   };
 
+  const handleBackupDictionary = (scope: SuggestionLang | 'all') => {
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    const payload = exportUserDictionaryData(scope);
+    const name =
+      scope === 'bn'
+        ? `talgol_dictionary_bn_${dateStamp}`
+        : scope === 'en'
+        ? `talgol_dictionary_en_${dateStamp}`
+        : `talgol_dictionary_both_${dateStamp}`;
+    performSave('backup/dictionary', name, payload);
+  };
+
   const applyImportedJson = (folder: BackupFolder, rawText: string, fileLabel: string) => {
     try {
       const parsed = JSON.parse(rawText) as Record<string, unknown>;
+
+      if (folder === 'backup/dictionary') {
+        const res = importUserDictionaryData(parsed);
+        setDictCounts({ bn: res.totalBn, en: res.totalEn });
+        showStatus(
+          'success',
+          `ডিকশনারি ইম্পোর্ট হয়েছে (${fileLabel}): বাংলা +${res.addedBn} (মোট ${res.totalBn}), English +${res.addedEn} (মোট ${res.totalEn})`
+        );
+        return;
+      }
 
       if (folder === 'backup/full') {
         const candidate = (parsed.state && typeof parsed.state === 'object'
@@ -536,6 +583,7 @@ export const BackupTab: React.FC<BackupTabProps> = ({ state, onUpdateState }) =>
     if (folder === 'backup/theme') themeFileInputRef.current?.click();
     else if (folder === 'backup/layout') layoutFileInputRef.current?.click();
     else if (folder === 'backup/settings') settingsFileInputRef.current?.click();
+    else if (folder === 'backup/dictionary') dictFileInputRef.current?.click();
     else fullFileInputRef.current?.click();
   };
 
@@ -635,8 +683,15 @@ export const BackupTab: React.FC<BackupTabProps> = ({ state, onUpdateState }) =>
         onChange={(e) => handleFileInput('backup/full', e)}
         className="hidden"
       />
+      <input
+        ref={dictFileInputRef}
+        type="file"
+        accept=".json,application/json"
+        onChange={(e) => handleFileInput('backup/dictionary', e)}
+        className="hidden"
+      />
 
-      {/* 4-Row Light Colored Backup & Import Matrix (Full -> Settings -> Layout -> Theme) */}
+      {/* 5-Row Light Colored Backup & Import Matrix (Full -> Settings -> Layout -> Theme -> Dictionary) */}
       <div className="space-y-3.5">
         {/* Row 1: Full Backup & Import (Soft Light Emerald) */}
         <div className="bg-emerald-50/35 border border-emerald-200/60 rounded-2xl p-4 sm:p-5 space-y-3 shadow-xs">
@@ -980,6 +1035,112 @@ export const BackupTab: React.FC<BackupTabProps> = ({ state, onUpdateState }) =>
                   >
                     <span className="font-medium text-slate-900 truncate">{f.name}</span>
                     <span className="text-[11px] text-purple-700 font-semibold shrink-0 ml-2">Restore</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Row 5: Word Dictionary Backup & Import (Soft Light Teal) */}
+        <div
+          data-testid="backup-dictionary-section"
+          className="bg-teal-50/40 border border-teal-200/70 rounded-2xl p-4 sm:p-5 space-y-3 shadow-xs"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <span className="w-6 h-6 rounded-lg bg-teal-600 text-white text-xs font-bold font-mono-tabular flex items-center justify-center shrink-0">
+                5
+              </span>
+              <h3 className="text-sm font-bold text-teal-950 tracking-tight flex items-center gap-1.5">
+                <BookOpen className="w-4 h-4 text-teal-600 shrink-0" />
+                <span>Word Dictionary (বাংলা ও English শব্দভান্ডার)</span>
+              </h3>
+            </div>
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-teal-100 text-teal-900 border border-teal-200 tabular-nums">
+              BN: {dictCounts.bn} · EN: {dictCounts.en}
+            </span>
+          </div>
+
+          <div className="text-[11px] text-slate-600 flex flex-wrap items-center gap-1.5">
+            <Folder className="w-3 h-3 text-teal-600" />
+            <span>TalGol/backup/dictionary/</span>
+            {inApk && (
+              <>
+                <span>·</span>
+                <span className="font-mono-tabular">
+                  {nativeFiles['backup/dictionary'].length} files
+                </span>
+              </>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <button
+              type="button"
+              data-testid="backup-dict-bn-btn"
+              onClick={() => handleBackupDictionary('bn')}
+              className="px-2 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold flex items-center justify-center gap-1 min-h-[30px] transition-colors shadow-xs"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Backup BN
+            </button>
+            <button
+              type="button"
+              data-testid="backup-dict-en-btn"
+              onClick={() => handleBackupDictionary('en')}
+              className="px-2 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-xs font-semibold flex items-center justify-center gap-1 min-h-[30px] transition-colors shadow-xs"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Backup EN
+            </button>
+            <button
+              type="button"
+              data-testid="backup-dict-both-btn"
+              onClick={() => handleBackupDictionary('all')}
+              className="px-2 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-1 min-h-[30px] transition-colors shadow-xs"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Backup Both
+            </button>
+            <button
+              type="button"
+              data-testid="import-dict-btn"
+              onClick={() => triggerImport('backup/dictionary')}
+              className="px-2 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold flex items-center justify-center gap-1 min-h-[30px] transition-colors shadow-xs"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              Import
+            </button>
+          </div>
+
+          {pickerFolder === 'backup/dictionary' && (
+            <div className="rounded-xl bg-white/95 border border-teal-200/70 p-3 space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-slate-800">
+                  TalGol/backup/dictionary/ ফোল্ডারের ফাইল
+                </span>
+                <button
+                  type="button"
+                  onClick={() => dictFileInputRef.current?.click()}
+                  className="text-teal-700 hover:underline font-semibold flex items-center gap-1"
+                >
+                  <FolderOpen className="w-3.5 h-3.5" />
+                  Browse Other File
+                </button>
+              </div>
+              <div className="space-y-1 max-h-40 overflow-y-auto">
+                {nativeFiles['backup/dictionary'].map((f) => (
+                  <button
+                    key={f.name}
+                    type="button"
+                    onClick={() => handleImportFromNativeFolder('backup/dictionary', f.name)}
+                    className="w-full text-left px-2 py-0.5 rounded-lg bg-teal-50/30 border border-teal-100 hover:border-teal-400 text-xs flex items-center justify-between"
+                  >
+                    <span className="font-medium text-slate-900 truncate">{f.name}</span>
+                    <span className="text-[11px] text-teal-700 font-semibold shrink-0 ml-2">
+                      Restore
+                    </span>
                   </button>
                 ))}
               </div>

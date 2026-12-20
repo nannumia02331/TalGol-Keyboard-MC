@@ -184,6 +184,11 @@ public class TalGolInputMethodService extends InputMethodService {
     }
 
     @Override
+    public boolean onEvaluateFullscreenMode() {
+        return false;
+    }
+
+    @Override
     public void onComputeInsets(Insets outInsets) {
         super.onComputeInsets(outInsets);
         if (floatingActive && imeWebView != null) {
@@ -202,6 +207,8 @@ public class TalGolInputMethodService extends InputMethodService {
                 int fallbackTop = Math.max(0, decorHeight - Math.round(320 * getResources().getDisplayMetrics().density));
                 outInsets.touchableRegion.set(0, fallbackTop, w, decorHeight);
             }
+        } else {
+            outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_FRAME;
         }
     }
 
@@ -422,6 +429,12 @@ public class TalGolInputMethodService extends InputMethodService {
 
         @JavascriptInterface
         public void openAppHome() {
+            openAppTab("home");
+        }
+
+        @JavascriptInterface
+        public void openAppTab(String tab) {
+            final String safeTab = (tab != null && tab.matches("^[a-z0-9_]+$")) ? tab : "home";
             mainHandler.post(() -> {
                 try {
                     Intent intent = new Intent(TalGolInputMethodService.this, MainActivity.class);
@@ -430,7 +443,7 @@ public class TalGolInputMethodService extends InputMethodService {
                                     | Intent.FLAG_ACTIVITY_CLEAR_TOP
                                     | Intent.FLAG_ACTIVITY_SINGLE_TOP
                     );
-                    intent.putExtra("open_tab", "home");
+                    intent.putExtra("open_tab", safeTab);
                     startActivity(intent);
                 } catch (Exception ignored) {
                 }

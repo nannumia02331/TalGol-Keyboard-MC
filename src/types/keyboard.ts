@@ -1227,8 +1227,10 @@ export interface EffectSettings {
       | 'coral_bubbles';
     fishCount: number;
     jumpOnSpace: boolean;
+    typeKeyPond?: boolean;
     size: number;
   };
+  keyboardSceneEffects?: import('../utils/keyboardSceneEffects').KeyboardSceneEffectsConfig;
 }
 
 export type BuiltInSoundProfile =
@@ -1426,8 +1428,12 @@ export interface AppSettings {
   spacebarCursorSwipe?: boolean;
   spacebarSwipeEnabled?: boolean;
   spacebarSwipeAction?: 'cursor' | 'change_language';
+  spacebarSwipeLeftAction?: 'cursor' | 'change_language';
+  spacebarSwipeRightAction?: 'cursor' | 'change_language';
   spacebarLongPressSwipeEnabled?: boolean;
   spacebarLongPressSwipeAction?: 'cursor' | 'change_language';
+  spacebarLongPressSwipeLeftAction?: 'cursor' | 'change_language';
+  spacebarLongPressSwipeRightAction?: 'cursor' | 'change_language';
   deskBarCursorGestureEnabled?: boolean;
   keyboardGesturesEnabled?: boolean;
   keyboardGestures?: KeyGestureBinding[];

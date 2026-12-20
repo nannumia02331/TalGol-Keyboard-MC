@@ -31,6 +31,7 @@ export interface TalGolIMEConnectionBridge {
   hideKeyboard?: () => void;
   switchNextIme?: () => void;
   openAppHome?: () => void;
+  openAppTab?: (tab: string) => void;
   getClipboardHistory?: () => string;
   addClipboardItem?: (text: string) => void;
   copyToSystemClipboard?: (text: string) => void;

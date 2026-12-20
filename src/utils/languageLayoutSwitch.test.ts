@@ -7,6 +7,8 @@ import {
   getSwitchableLanguageLayouts,
   isMainLanguageLayout,
   resolvePreferredMainLayoutId,
+  resolveSpacebarSwipeAction,
+  switchWithinLayoutCategory,
 } from './languageLayoutSwitch';
 
 describe('languageLayoutSwitch', () => {
@@ -87,5 +89,82 @@ describe('languageLayoutSwitch', () => {
     assert.equal(getNextLanguageLayout(layouts, 'layout-bn-talgol')?.id, 'layout-en-qwerty');
     assert.equal(getNextLanguageLayout(layouts, 'layout-en-qwerty')?.id, 'layout-custom-hi');
     assert.equal(getNextLanguageLayout(layouts, 'layout-custom-hi')?.id, 'layout-bn-talgol');
+  });
+
+  it('switches only within the same category (Bengali Avrolink <-> Dohati) and saves as default', () => {
+    const avrolink: KeyboardLayout = {
+      id: 'layout-bn-avrolink',
+      name: 'Avrolink',
+      category: 'custom',
+      languageTag: 'bn',
+      rows: [],
+    };
+    const dohati: KeyboardLayout = {
+      id: 'layout-bn-dohati',
+      name: 'Dohati',
+      category: 'custom',
+      languageTag: 'bn',
+      rows: [],
+    };
+    const englishAlt: KeyboardLayout = {
+      id: 'layout-en-dvorak',
+      name: 'English Dvorak',
+      category: 'custom',
+      languageTag: 'en',
+      rows: [],
+    };
+    const layouts = [avrolink, dohati, ...DEFAULT_LAYOUTS.filter((l) => l.id !== 'layout-bn-talgol'), englishAlt];
+    const defaults = { main: 'layout-bn-avrolink', english: 'layout-en-qwerty' };
+
+    const res1 = switchWithinLayoutCategory(layouts, 'layout-bn-avrolink', defaults);
+    assert.ok(res1);
+    assert.equal(res1.nextLayout.id, 'layout-bn-dohati');
+    assert.equal(res1.updatedDefaultLayouts.main, 'layout-bn-dohati');
+    assert.equal(res1.updatedDefaultLayouts.english, 'layout-en-qwerty');
+
+    const res2 = switchWithinLayoutCategory(layouts, 'layout-bn-dohati', res1.updatedDefaultLayouts);
+    assert.ok(res2);
+    assert.equal(res2.nextLayout.id, 'layout-bn-avrolink');
+    assert.equal(res2.updatedDefaultLayouts.main, 'layout-bn-avrolink');
+
+    // English category switches only within English layouts
+    const enRes = switchWithinLayoutCategory(layouts, 'layout-en-qwerty', defaults);
+    assert.ok(enRes);
+    assert.equal(enRes.nextLayout.id, 'layout-en-dvorak');
+    assert.equal(enRes.updatedDefaultLayouts.english, 'layout-en-dvorak');
+    assert.equal(enRes.updatedDefaultLayouts.main, 'layout-bn-avrolink');
+
+    // Single-layout category returns null
+    const singleRes = switchWithinLayoutCategory(DEFAULT_LAYOUTS, 'layout-bn-talgol', {
+      main: 'layout-bn-talgol',
+      english: 'layout-en-qwerty',
+    });
+    assert.equal(singleRes, null);
+  });
+
+  it('resolves independent left/right spacebar swipe actions for short and long press', () => {
+    const settings = {
+      spacebarSwipeAction: 'cursor' as const,
+      spacebarSwipeLeftAction: 'change_language' as const,
+      spacebarSwipeRightAction: 'cursor' as const,
+      spacebarLongPressSwipeAction: 'change_language' as const,
+      spacebarLongPressSwipeLeftAction: 'cursor' as const,
+      spacebarLongPressSwipeRightAction: 'change_language' as const,
+    };
+
+    assert.equal(resolveSpacebarSwipeAction(settings, false, 'left'), 'change_language');
+    assert.equal(resolveSpacebarSwipeAction(settings, false, 'right'), 'cursor');
+    assert.equal(resolveSpacebarSwipeAction(settings, true, 'left'), 'cursor');
+    assert.equal(resolveSpacebarSwipeAction(settings, true, 'right'), 'change_language');
+
+    // Legacy fallback when directional keys are undefined
+    assert.equal(
+      resolveSpacebarSwipeAction({ spacebarSwipeAction: 'change_language' }, false, 'right'),
+      'change_language'
+    );
+    assert.equal(
+      resolveSpacebarSwipeAction({ spacebarLongPressSwipeAction: 'cursor' }, true, 'left'),
+      'cursor'
+    );
   });
 });

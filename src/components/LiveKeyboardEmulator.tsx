@@ -134,7 +134,9 @@ import {
   isMainLanguageLayout,
   loadLastLanguageLayoutId,
   resolvePreferredMainLayoutId,
+  resolveSpacebarSwipeAction,
   saveLastLanguageLayoutId,
+  switchWithinLayoutCategory,
 } from '../utils/languageLayoutSwitch';
 import {
   buildSamplePreviewPoints,
@@ -145,6 +147,14 @@ import {
 } from '../utils/spacebarHopEffects';
 import { ActiveHopRun, KeyHopTrailOverlay } from './KeyHopTrailOverlay';
 import { SpacebarAquariumLayer } from './SpacebarAquariumLayer';
+import {
+  matchSceneRuleForKeyPress,
+  mergeKeyboardSceneEffectsConfig,
+} from '../utils/keyboardSceneEffects';
+import {
+  ActiveKeyboardScene,
+  KeyboardSceneOverlay,
+} from './KeyboardSceneOverlay';
 import { extractTrailingWordCandidate } from '../utils/userDictionary';
 import {
   addUserDictionaryWord,
@@ -725,6 +735,10 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
   const [activePondJump, setActivePondJump] = useState<ActiveHopRun | null>(null);
   const hopClearTimerRef = useRef<number | null>(null);
   const pondClearTimerRef = useRef<number | null>(null);
+  const sceneSeqRef = useRef(0);
+  const [activeScene, setActiveScene] = useState<ActiveKeyboardScene | null>(null);
+  const sceneClearTimerRef = useRef<number | null>(null);
+  const [activePondKeyId, setActivePondKeyId] = useState<string | null>(null);
   const [resizeInlineOpen, setResizeInlineOpen] = useState(false);
   const [dbReadyTick, setDbReadyTick] = useState(0);
   const matrixRef = useRef<HTMLDivElement | null>(null);
@@ -753,6 +767,38 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
     state.settings.floatingWidthPx,
     state.settings.floatingHeightScale,
   ]);
+
+  useEffect(() => {
+    if (!state.effect.spacebarAquarium?.typeKeyPond) {
+      setActivePondKeyId(null);
+    }
+  }, [state.effect.spacebarAquarium?.typeKeyPond]);
+
+  useEffect(() => {
+    return () => {
+      if (sceneClearTimerRef.current) {
+        window.clearTimeout(sceneClearTimerRef.current);
+      }
+    };
+  }, []);
+
+  const triggerKeyboardSceneForKey = useCallback(
+    (key: KeyboardKey, layoutId: string) => {
+      const cfg = mergeKeyboardSceneEffectsConfig(state.effect.keyboardSceneEffects);
+      const matched = matchSceneRuleForKeyPress(cfg, layoutId, key);
+      if (!matched) return;
+      const nonce = ++sceneSeqRef.current;
+      const dur = Math.max(700, Math.min(4000, matched.durationMs || 1600));
+      setActiveScene({ nonce, sceneId: matched.sceneId, durationMs: dur });
+      if (sceneClearTimerRef.current) {
+        window.clearTimeout(sceneClearTimerRef.current);
+      }
+      sceneClearTimerRef.current = window.setTimeout(() => {
+        setActiveScene((prev) => (prev?.nonce === nonce ? null : prev));
+      }, dur + 80);
+    },
+    [state.effect.keyboardSceneEffects]
+  );
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const lastTapRef = useRef<MultiTapHistoryEntry | null>(null);
@@ -2570,16 +2616,32 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
           setActiveSubPanel((p) => (p === 'layout_picker' ? 'none' : 'layout_picker'));
           break;
         case 'Open layout switcher': {
-          const switcherDefaultId =
-            state.settings.defaultLayouts.themeSwitcher ||
-            state.settings.defaultLayouts.layoutSwitcher;
-          const customSwitcher =
-            (switcherDefaultId &&
-              state.layouts.find((l) => l.id === switcherDefaultId)) ||
-            state.layouts.find((l) => l.subCategory === 'layout_switcher');
-          if (customSwitcher && customSwitcher.id !== activeLayout.id) {
-            switchLayoutByCategory('layoutSwitcher');
+          const result = switchWithinLayoutCategory(
+            state.layouts,
+            activeLayout.id,
+            state.settings.defaultLayouts
+          );
+          if (result) {
+            const { nextLayout, updatedDefaultLayouts } = result;
+            onUpdateState((prev) => ({
+              ...prev,
+              settings: {
+                ...prev.settings,
+                defaultLayouts: {
+                  ...prev.settings.defaultLayouts,
+                  ...updatedDefaultLayouts,
+                },
+              },
+            }));
+            if (isMainLanguageLayout(nextLayout)) {
+              lastLanguageLayoutIdRef.current = nextLayout.id;
+              saveLastLanguageLayoutId(nextLayout.id);
+            }
+            setCurrentLayoutId(nextLayout.id);
+            onChangeActivePreviewLayout?.(nextLayout.id);
+            showToast(`Switched to ${nextLayout.name} (Default)`);
           } else {
+            showToast(`No other layout in this category`);
             setActiveSubPanel((p) => (p === 'layout_picker' ? 'none' : 'layout_picker'));
           }
           break;
@@ -2621,7 +2683,7 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
       showToast,
       startVoiceInput,
       state.layouts,
-      state.settings.defaultLayouts.main,
+      state.settings.defaultLayouts,
       state.settings.showSuggestionBar,
       switchLayoutByCategory,
       text,
@@ -3171,6 +3233,10 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
     keyIdx = 0
   ) => {
     setPressedKeyId(key.id);
+    if (state.effect.spacebarAquarium?.typeKeyPond) {
+      setActivePondKeyId(key.id);
+    }
+    triggerKeyboardSceneForKey(key, activeLayout.id);
 
     const matrixEl = matrixRef.current;
     let computedPos: { xPct: number; yPct: number } | undefined;
@@ -3410,11 +3476,13 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
       const lpSwipeOn = state.settings.spacebarLongPressSwipeEnabled !== false;
       const useLongPressMode = lpSwipeOn && g.longPressActivated;
       if (useLongPressMode || swipeOn) {
-        const activeAction = useLongPressMode
-          ? state.settings.spacebarLongPressSwipeAction ?? 'change_language'
-          : state.settings.spacebarSwipeAction ?? 'cursor';
-
         if (!g.spaceSwiped && Math.abs(dx) >= 12 && Math.abs(dx) >= Math.abs(dy) * 0.85) {
+          const swipeDir: 'left' | 'right' = dx < 0 ? 'left' : 'right';
+          const activeAction = resolveSpacebarSwipeAction(
+            state.settings,
+            useLongPressMode,
+            swipeDir
+          );
           g.spaceSwiped = true;
           g.lastStepX = e.clientX;
           if (activeAction === 'change_language') {
@@ -3442,7 +3510,14 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
           }
           return;
         }
-        if (g.spaceSwiped && activeAction === 'cursor' && !g.longPressSwipeUsed) {
+        if (g.spaceSwiped && !g.longPressSwipeUsed) {
+          const swipeDir: 'left' | 'right' = dx < 0 ? 'left' : 'right';
+          const activeAction = resolveSpacebarSwipeAction(
+            state.settings,
+            useLongPressMode,
+            swipeDir
+          );
+          if (activeAction !== 'cursor') return;
           const stepPx = 14;
           while (e.clientX - g.lastStepX >= stepPx) {
             g.lastStepX += stepPx;
@@ -3608,10 +3683,10 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
     if (stageEl) {
       return {
         width: stageEl.clientWidth || 380,
-        height: stageEl.clientHeight || 430,
+        height: stageEl.clientHeight || 340,
       };
     }
-    return { width: 380, height: 430 };
+    return { width: 380, height: 340 };
   }, [imeOnlyMode]);
 
   const syncFloatingToAndroid = useCallback(() => {
@@ -3679,7 +3754,11 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
       setFloatingRect((prev) => {
         const w = Math.max(220, Math.min(Math.min(480, stage.width - 8), prev.width));
         const x = Math.max(0, Math.min(Math.max(0, stage.width - w), prev.x));
-        const y = Math.max(0, Math.min(Math.max(0, stage.height - boxH), prev.y));
+        const maxY = Math.max(0, stage.height - boxH);
+        // Keep floating keyboard in the lower half by default so the input field stays visible above
+        const minSafeY = imeOnlyMode ? Math.round(stage.height * 0.32) : 0;
+        const clampedRawY = prev.y < minSafeY ? Math.max(minSafeY, maxY - 12) : prev.y;
+        const y = Math.max(0, Math.min(maxY, clampedRawY));
         if (w === prev.width && x === prev.x && y === prev.y) return prev;
         return { ...prev, width: w, x, y };
       });
@@ -3690,7 +3769,7 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', clampToBounds);
     };
-  }, [state.settings.floatingMode, getStageSize]);
+  }, [state.settings.floatingMode, getStageSize, imeOnlyMode]);
 
   const startFloatingInteraction = useCallback(
     (
@@ -4192,24 +4271,25 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
           Show TalGol Keyboard
         </button>
       ) : (
-        <div
-          ref={stageRef}
-          className={
-            state.settings.floatingMode
-              ? imeOnlyMode
-                ? 'fixed inset-0 pointer-events-none z-40'
-                : 'relative w-full h-[430px] rounded-2xl bg-slate-100/80 border border-dashed border-slate-300 overflow-hidden'
-              : undefined
-          }
-        >
+        <>
           {state.settings.floatingMode && !imeOnlyMode && (
-            <div className="absolute top-2 left-3 right-3 flex items-center justify-between text-[11px] text-slate-500 pointer-events-none">
+            <div className="flex items-center justify-between px-1 text-[11px] text-slate-500">
               <span>Floating Canvas · ড্র্যাগ করে সরান এবং কোণা/পাশ টেনে ছোট-বড় করুন</span>
-              <span className="font-mono-tabular">
+              <span className="font-mono-tabular shrink-0 ml-2">
                 {Math.round(floatingRect.width)}px × {Math.round(floatingRect.heightScale * 100)}%
               </span>
             </div>
           )}
+          <div
+            ref={stageRef}
+            className={
+              state.settings.floatingMode
+                ? imeOnlyMode
+                  ? 'fixed inset-0 pointer-events-none z-40'
+                  : 'relative w-full h-[360px] rounded-2xl bg-slate-100/80 border border-dashed border-slate-300 overflow-hidden'
+                : undefined
+            }
+          >
 
           {(() => {
             const topShape = state.effect.keyboardTopShape ?? 'rounded';
@@ -4362,8 +4442,14 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                 <div className="flex items-center gap-1 shrink-0">
                   <button
                     type="button"
+                    data-testid="floating-reset-btn"
                     onClick={() => {
-                      const reset = { x: 16, y: imeOnlyMode ? 180 : 48, width: 320, heightScale: 1 };
+                      const stage = getStageSize();
+                      const boxH = keyboardBoxRef.current?.offsetHeight ?? 270;
+                      const safeY = imeOnlyMode
+                        ? Math.max(Math.round(stage.height * 0.35), stage.height - boxH - 20)
+                        : 48;
+                      const reset = { x: 16, y: Math.max(0, safeY), width: 320, heightScale: 1 };
                       setFloatingRect(reset);
                       onUpdateState((prev) => ({
                         ...prev,
@@ -4383,16 +4469,40 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                   </button>
                   <button
                     type="button"
-                    onClick={() =>
+                    data-testid="floating-dock-btn"
+                    onClick={() => {
+                      const reset = { x: 16, y: imeOnlyMode ? 180 : 48, width: 320, heightScale: 1 };
+                      setFloatingRect(reset);
+                      if (imeOnlyMode) {
+                        const conn = getNativeImeConnection();
+                        conn?.setFloatingBounds?.(
+                          false,
+                          0,
+                          0,
+                          0,
+                          0,
+                          window.innerWidth,
+                          window.innerHeight
+                        );
+                      }
                       onUpdateState((prev) => ({
                         ...prev,
-                        settings: { ...prev.settings, floatingMode: false },
-                      }))
-                    }
-                    className="w-5 h-5 rounded hover:bg-white/15 flex items-center justify-center"
-                    title="Dock Keyboard"
+                        settings: {
+                          ...prev.settings,
+                          floatingMode: false,
+                          floatingX: reset.x,
+                          floatingY: reset.y,
+                          floatingWidthPx: reset.width,
+                          floatingHeightScale: reset.heightScale,
+                        },
+                      }));
+                      showToast('Floating Mode Off (Docked)');
+                    }}
+                    className="h-5 px-2 rounded bg-teal-500/90 hover:bg-teal-400 text-slate-950 text-[10px] font-bold flex items-center gap-1"
+                    title="Exit Floating Mode & Dock Keyboard"
                   >
                     <Minimize2 className="w-3 h-3" />
+                    <span>Dock</span>
                   </button>
                 </div>
               </div>
@@ -7449,6 +7559,11 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
               <KeyHopTrailOverlay run={activePondJump} testId="spacebar-pond-jump-overlay" />
             )}
 
+            {/* Full-Keyboard Key Press Scene Effect Overlay */}
+            {activeScene && (
+              <KeyboardSceneOverlay scene={activeScene} testId="keyboard-scene-overlay" />
+            )}
+
             {/* Whole-Keyboard Radial Wave, Circuit Trace & Matrix Scan Overlays */}
             {effectiveFxTiming.pressEffectEnabled && pressWaveOrigin && (() => {
               const waveFx = pressWaveOrigin.effect;
@@ -7963,6 +8078,12 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
 
                         <button
                           type="button"
+                          data-active-pond-key={
+                            state.effect.spacebarAquarium?.typeKeyPond &&
+                            activePondKeyId === key.id
+                              ? 'true'
+                              : undefined
+                          }
                           aria-label={
                             key.label ||
                             (key.role === 'lang'
@@ -8039,6 +8160,26 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                           {key.role === 'space' && state.effect.spacebarAquarium?.enabled && (
                             <SpacebarAquariumLayer config={state.effect.spacebarAquarium} />
                           )}
+
+                          {/* Type Key Pond (Single active pressed key turns into a live pond) */}
+                          {state.effect.spacebarAquarium?.typeKeyPond &&
+                            activePondKeyId === key.id &&
+                            !(key.role === 'space' && state.effect.spacebarAquarium?.enabled) && (
+                              <span
+                                data-testid="type-key-pond-layer"
+                                className="absolute inset-0 rounded-[inherit] overflow-hidden pointer-events-none z-[2]"
+                                aria-hidden="true"
+                              >
+                                <SpacebarAquariumLayer
+                                  config={{
+                                    ...state.effect.spacebarAquarium,
+                                    enabled: true,
+                                    fishCount: 2,
+                                  }}
+                                  compact
+                                />
+                              </span>
+                            )}
 
                           {/* Clipped Polygon Key Shape Outline (Folder Tab, Cyber Tab, Hex, Crystal Notch) */}
                           {keyShapePatch.polygonOutlinePoints && (
@@ -8172,15 +8313,17 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                                 ) : key.label ? (
                                   <span
                                     className={`truncate ${
-                                      key.role === 'space' && state.effect.spacebarAquarium?.enabled
+                                      (key.role === 'space' && state.effect.spacebarAquarium?.enabled) ||
+                                      (state.effect.spacebarAquarium?.typeKeyPond && activePondKeyId === key.id)
                                         ? 'drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)] font-bold'
                                         : ''
                                     }`}
                                     style={
-                                      key.role === 'space' && state.effect.spacebarAquarium?.enabled
+                                      (key.role === 'space' && state.effect.spacebarAquarium?.enabled) ||
+                                      (state.effect.spacebarAquarium?.typeKeyPond && activePondKeyId === key.id)
                                         ? {
                                             color: getSpacebarAquariumPreset(
-                                              state.effect.spacebarAquarium.variant
+                                              state.effect.spacebarAquarium?.variant
                                             ).textColor,
                                           }
                                         : undefined
@@ -8257,6 +8400,7 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
             );
           })()}
         </div>
+        </>
       )}
 
       {/* Quick-Rules Cheat Strip */}

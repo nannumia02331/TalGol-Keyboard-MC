@@ -447,6 +447,31 @@ export const SpacebarAquariumSection: React.FC<SpacebarAquariumSectionProps> = m
               />
             </button>
           </div>
+
+          <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-200/80">
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-slate-800">Type Key Pond</div>
+              <div className="text-[10.5px] text-slate-500 leading-snug">
+                যেকোনো Key চাপলে সেটি পুকুর হয়ে যাবে, পরের Key চাপলে আগেরটি স্বাভাবিক হয়ে নতুনটি পুকুর হবে।
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={Boolean(cfg.typeKeyPond)}
+              data-testid="type-key-pond-toggle"
+              onClick={() => update({ typeKeyPond: !cfg.typeKeyPond })}
+              className={`relative w-10 h-6 rounded-full transition-colors shrink-0 ${
+                cfg.typeKeyPond ? 'bg-cyan-600' : 'bg-slate-300'
+              }`}
+            >
+              <span
+                className={`absolute top-1 left-1 w-4 h-4 rounded-full bg-white shadow transition-transform ${
+                  cfg.typeKeyPond ? 'translate-x-4' : 'translate-x-0'
+                }`}
+              />
+            </button>
+          </div>
         </div>
       </div>
     );

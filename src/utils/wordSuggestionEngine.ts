@@ -124,6 +124,98 @@ export function addUserDictionaryWord(lang: SuggestionLang, rawWord: string): bo
   return false;
 }
 
+export interface DictionaryBackupPayload {
+  type: 'talgol-dictionary-backup';
+  version: 1;
+  exportedAt: string;
+  scope: SuggestionLang | 'all';
+  words: {
+    bn?: string[];
+    en?: string[];
+  };
+}
+
+export function exportUserDictionaryData(
+  scope: SuggestionLang | 'all' = 'all'
+): DictionaryBackupPayload {
+  const store = ensureUserDictLoaded();
+  const words: { bn?: string[]; en?: string[] } = {};
+  if (scope === 'bn' || scope === 'all') {
+    words.bn = [...store.bn];
+  }
+  if (scope === 'en' || scope === 'all') {
+    words.en = [...store.en];
+  }
+  return {
+    type: 'talgol-dictionary-backup',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    scope,
+    words,
+  };
+}
+
+export function importUserDictionaryData(payload: unknown): {
+  addedBn: number;
+  addedEn: number;
+  totalBn: number;
+  totalEn: number;
+} {
+  if (!payload || typeof payload !== 'object') {
+    throw new Error('Invalid dictionary backup JSON');
+  }
+  const obj = payload as Record<string, unknown>;
+  const wordsObj = (obj.words && typeof obj.words === 'object' ? obj.words : obj) as Record<
+    string,
+    unknown
+  >;
+
+  const hasBn = Array.isArray(wordsObj.bn);
+  const hasEn = Array.isArray(wordsObj.en);
+  if (!hasBn && !hasEn) {
+    throw new Error('No Bengali or English word arrays found');
+  }
+
+  let store = ensureUserDictLoaded();
+  let addedBn = 0;
+  let addedEn = 0;
+  const nativeConn = getNativeImeConnection();
+
+  const ingest = (list: unknown, lang: SuggestionLang) => {
+    if (!Array.isArray(list)) return;
+    for (const rawItem of list) {
+      if (typeof rawItem !== 'string') continue;
+      const res = insertWordIntoStore(store, lang, rawItem);
+      if (res.added && res.word) {
+        store = res.nextStore;
+        if (lang === 'bn') addedBn += 1;
+        else addedEn += 1;
+        if (nativeConn?.addUserWord) {
+          try {
+            nativeConn.addUserWord(lang, res.word);
+          } catch {
+            // ignore native sync error
+          }
+        }
+      }
+    }
+  };
+
+  if (hasBn) ingest(wordsObj.bn, 'bn');
+  if (hasEn) ingest(wordsObj.en, 'en');
+
+  userDictStore = store;
+  saveUserDictionaryToStorage(store);
+  notifyDbReady();
+
+  return {
+    addedBn,
+    addedEn,
+    totalBn: store.bn.length,
+    totalEn: store.en.length,
+  };
+}
+
 function mergeUserWordsIntoSuggestions(
   lang: SuggestionLang,
   typedWord: string,

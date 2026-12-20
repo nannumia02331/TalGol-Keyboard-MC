@@ -8,6 +8,8 @@ import {
 import { SuggestionToolId, TalGolState } from '../types/keyboard';
 import { enforcePandoraClassicLimit } from './themePresetBundles';
 import { mergeAiVoiceHubConfig } from './aiVoiceHub';
+import { mergeKeyboardSceneEffectsConfig } from './keyboardSceneEffects';
+import { mergeSpacebarAquariumConfig } from './spacebarHopEffects';
 
 const DB_NAME = 'talgol_keyboard_db';
 const STORE_NAME = 'state_store';
@@ -162,12 +164,28 @@ export function mergeWithDefaults(partial: Partial<TalGolState>): TalGolState {
       spacebarSwipeEnabled,
       spacebarSwipeAction:
         partial.settings?.spacebarSwipeAction ?? INITIAL_TALGOL_STATE.settings.spacebarSwipeAction,
+      spacebarSwipeLeftAction:
+        partial.settings?.spacebarSwipeLeftAction ??
+        partial.settings?.spacebarSwipeAction ??
+        INITIAL_TALGOL_STATE.settings.spacebarSwipeLeftAction,
+      spacebarSwipeRightAction:
+        partial.settings?.spacebarSwipeRightAction ??
+        partial.settings?.spacebarSwipeAction ??
+        INITIAL_TALGOL_STATE.settings.spacebarSwipeRightAction,
       spacebarLongPressSwipeEnabled:
         partial.settings?.spacebarLongPressSwipeEnabled ??
         INITIAL_TALGOL_STATE.settings.spacebarLongPressSwipeEnabled,
       spacebarLongPressSwipeAction:
         partial.settings?.spacebarLongPressSwipeAction ??
         INITIAL_TALGOL_STATE.settings.spacebarLongPressSwipeAction,
+      spacebarLongPressSwipeLeftAction:
+        partial.settings?.spacebarLongPressSwipeLeftAction ??
+        partial.settings?.spacebarLongPressSwipeAction ??
+        INITIAL_TALGOL_STATE.settings.spacebarLongPressSwipeLeftAction,
+      spacebarLongPressSwipeRightAction:
+        partial.settings?.spacebarLongPressSwipeRightAction ??
+        partial.settings?.spacebarLongPressSwipeAction ??
+        INITIAL_TALGOL_STATE.settings.spacebarLongPressSwipeRightAction,
       deskBarCursorGestureEnabled:
         partial.settings?.deskBarCursorGestureEnabled ??
         INITIAL_TALGOL_STATE.settings.deskBarCursorGestureEnabled,
@@ -354,6 +372,8 @@ export function mergeWithDefaults(partial: Partial<TalGolState>): TalGolState {
         ...DEFAULT_PANDORA_ANIMATED_CONFIG,
         ...(partial.effect?.pandoraAnimated ?? {}),
       },
+      spacebarAquarium: mergeSpacebarAquariumConfig(partial.effect?.spacebarAquarium),
+      keyboardSceneEffects: mergeKeyboardSceneEffectsConfig(partial.effect?.keyboardSceneEffects),
       perLayoutPressAnimations: partial.effect?.perLayoutPressAnimations ?? {},
       perKeyPressAnimations: partial.effect?.perKeyPressAnimations ?? {},
       perLayoutPerKeyPressAnimations: partial.effect?.perLayoutPerKeyPressAnimations ?? {},

@@ -262,7 +262,9 @@ export default function App() {
           onChangeActivePreviewLayout={handleChangeActivePreviewLayout}
           onNavigateTab={(tab) => {
             const conn = getNativeImeConnection();
-            if (conn?.openAppHome) {
+            if (conn?.openAppTab) {
+              conn.openAppTab(tab);
+            } else if (conn?.openAppHome) {
               conn.openAppHome();
             } else if (typeof window !== 'undefined') {
               window.location.href = `${window.location.pathname}?tab=${tab}`;

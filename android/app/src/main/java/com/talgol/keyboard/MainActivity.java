@@ -352,6 +352,7 @@ public class MainActivity extends Activity {
                     "backup/layout",
                     "backup/settings",
                     "backup/full",
+                    "backup/dictionary",
                     "backup/package"
             };
             for (String sub : subs) {

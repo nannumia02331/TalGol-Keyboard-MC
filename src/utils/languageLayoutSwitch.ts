@@ -114,3 +114,173 @@ export function saveLastLanguageLayoutId(layoutId: string): void {
     // ignore storage quota/privacy mode errors
   }
 }
+
+export type DefaultLayoutSlotKey =
+  | 'main'
+  | 'english'
+  | 'numpad'
+  | 'numpadBengali'
+  | 'numpad2'
+  | 'symbol'
+  | 'symbol2'
+  | 'themeSwitcher'
+  | 'layoutSwitcher'
+  | 'phone'
+  | 'calculator'
+  | 'edit'
+  | 'edit2'
+  | 'macro';
+
+export type DefaultLayoutsMap = Partial<Record<DefaultLayoutSlotKey, string>>;
+
+export interface LayoutCategorySlotInfo {
+  groupKey: string;
+  slotKey: DefaultLayoutSlotKey;
+  extraSlotKeys?: DefaultLayoutSlotKey[];
+  label: string;
+}
+
+/**
+ * Maps a layout to its category group so Layout Switch cycles only within
+ * layouts belonging to the exact same category (e.g. Bengali Avrolink ⇋ Dohati).
+ */
+export function getLayoutCategorySlot(
+  layout: Pick<KeyboardLayout, 'id' | 'category' | 'subCategory' | 'languageTag'> | null | undefined,
+  defaultLayouts?: DefaultLayoutsMap
+): LayoutCategorySlotInfo | null {
+  if (!layout) return null;
+
+  if (layout.id === 'layout-macro-default' || layout.subCategory === 'macro') {
+    return { groupKey: 'macro', slotKey: 'macro', label: 'Macro' };
+  }
+  if (layout.subCategory === 'layout_switcher') {
+    return {
+      groupKey: 'layout_switcher',
+      slotKey: 'layoutSwitcher',
+      extraSlotKeys: ['themeSwitcher'],
+      label: 'Layout Switcher',
+    };
+  }
+  if (layout.category === 'custom') {
+    if (layout.languageTag === 'bn' || layout.subCategory === 'main') {
+      return { groupKey: 'main_bn', slotKey: 'main', label: 'Bengali' };
+    }
+    if (layout.languageTag === 'en') {
+      return { groupKey: 'main_en', slotKey: 'english', label: 'English' };
+    }
+    return { groupKey: 'main_other', slotKey: 'main', label: 'Main' };
+  }
+  if (layout.category === 'numpad') {
+    if (
+      layout.subCategory === 'numpad_bengali' ||
+      layout.id === defaultLayouts?.numpad2 ||
+      layout.id === defaultLayouts?.numpadBengali
+    ) {
+      return {
+        groupKey: 'numpad_bengali',
+        slotKey: 'numpad2',
+        extraSlotKeys: ['numpadBengali'],
+        label: 'Numpad 2',
+      };
+    }
+    return { groupKey: 'numpad', slotKey: 'numpad', label: 'Numpad' };
+  }
+  if (layout.category === 'symbol') {
+    if (layout.subCategory === 'symbol_2' || layout.id === defaultLayouts?.symbol2) {
+      return { groupKey: 'symbol_2', slotKey: 'symbol2', label: 'Symbol 2' };
+    }
+    return { groupKey: 'symbol', slotKey: 'symbol', label: 'Symbol' };
+  }
+  if (layout.category === 'edit') {
+    if (layout.id === defaultLayouts?.edit2 || layout.id === 'layout-edit2-default') {
+      return { groupKey: 'edit', slotKey: 'edit2', label: 'Edit' };
+    }
+    return { groupKey: 'edit', slotKey: 'edit', label: 'Edit' };
+  }
+  if (layout.category === 'calculator') {
+    return { groupKey: 'calculator', slotKey: 'calculator', label: 'Calculator' };
+  }
+  if (layout.category === 'phone') {
+    return { groupKey: 'phone', slotKey: 'phone', label: 'Phone' };
+  }
+  return null;
+}
+
+export interface CategorySwitchResult<T extends DefaultLayoutsMap = DefaultLayoutsMap> {
+  nextLayout: KeyboardLayout;
+  slotKey: DefaultLayoutSlotKey;
+  label: string;
+  updatedDefaultLayouts: T;
+}
+
+/**
+ * Cycles to the next layout in the same category as `currentLayoutId`
+ * and updates that category's default layout slot to the newly selected layout.
+ * Returns null if there are fewer than 2 layouts in that category.
+ */
+export function switchWithinLayoutCategory<T extends DefaultLayoutsMap>(
+  layouts: KeyboardLayout[],
+  currentLayoutId: string,
+  defaultLayouts: T
+): CategorySwitchResult<T> | null {
+  const current = layouts.find((l) => l.id === currentLayoutId);
+  if (!current) return null;
+  const info = getLayoutCategorySlot(current, defaultLayouts);
+  if (!info) return null;
+
+  const groupLayouts = layouts.filter((candidate) => {
+    const cInfo = getLayoutCategorySlot(candidate, defaultLayouts);
+    return cInfo?.groupKey === info.groupKey;
+  });
+
+  if (groupLayouts.length < 2) return null;
+  const idx = groupLayouts.findIndex((l) => l.id === current.id);
+  const nextLayout = groupLayouts[(idx + 1) % groupLayouts.length];
+  if (!nextLayout || nextLayout.id === current.id) return null;
+
+  const nextDefaults: Record<string, string | undefined> = {
+    ...defaultLayouts,
+    [info.slotKey]: nextLayout.id,
+  };
+  if (info.extraSlotKeys) {
+    for (const extra of info.extraSlotKeys) {
+      nextDefaults[extra] = nextLayout.id;
+    }
+  }
+
+  return {
+    nextLayout,
+    slotKey: info.slotKey,
+    label: info.label,
+    updatedDefaultLayouts: nextDefaults as T,
+  };
+}
+
+export type SpacebarSwipeActionType = 'cursor' | 'change_language';
+
+export interface SpacebarSwipeDirectionSettings {
+  spacebarSwipeAction?: SpacebarSwipeActionType;
+  spacebarSwipeLeftAction?: SpacebarSwipeActionType;
+  spacebarSwipeRightAction?: SpacebarSwipeActionType;
+  spacebarLongPressSwipeAction?: SpacebarSwipeActionType;
+  spacebarLongPressSwipeLeftAction?: SpacebarSwipeActionType;
+  spacebarLongPressSwipeRightAction?: SpacebarSwipeActionType;
+}
+
+export function resolveSpacebarSwipeAction(
+  settings: SpacebarSwipeDirectionSettings,
+  isLongPress: boolean,
+  direction: 'left' | 'right'
+): SpacebarSwipeActionType {
+  if (isLongPress) {
+    const fallback = settings.spacebarLongPressSwipeAction ?? 'change_language';
+    return direction === 'left'
+      ? settings.spacebarLongPressSwipeLeftAction ?? fallback
+      : settings.spacebarLongPressSwipeRightAction ?? fallback;
+  }
+  const fallback = settings.spacebarSwipeAction ?? 'cursor';
+  return direction === 'left'
+    ? settings.spacebarSwipeLeftAction ?? fallback
+    : settings.spacebarSwipeRightAction ?? fallback;
+}
+

@@ -34,6 +34,7 @@ export interface SpacebarAquariumConfig {
   variant: SpacebarAquariumVariantId;
   fishCount: number;
   jumpOnSpace: boolean;
+  typeKeyPond?: boolean;
   size: number;
 }
 
@@ -118,6 +119,7 @@ export const DEFAULT_SPACEBAR_AQUARIUM_CONFIG: SpacebarAquariumConfig = {
   variant: 'tropical_pond',
   fishCount: 3,
   jumpOnSpace: true,
+  typeKeyPond: false,
   size: 1.0,
 };
 
@@ -446,6 +448,7 @@ export function mergeSpacebarAquariumConfig(
     variant: validVariant,
     fishCount,
     jumpOnSpace: partial?.jumpOnSpace !== false,
+    typeKeyPond: Boolean(partial?.typeKeyPond),
     size: Number.isFinite(size) ? size : DEFAULT_SPACEBAR_AQUARIUM_CONFIG.size,
   };
 }
