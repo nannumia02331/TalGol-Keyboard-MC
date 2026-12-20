@@ -24,7 +24,12 @@ export function isMainLanguageLayout(
  * Falls back to `category === 'custom'` only if no strict main language layouts exist.
  */
 export function getSwitchableLanguageLayouts(layouts: KeyboardLayout[]): KeyboardLayout[] {
-  const strict = layouts.filter((layout) => isMainLanguageLayout(layout));
+  const strict = layouts.filter(
+    (layout) =>
+      isMainLanguageLayout(layout) &&
+      layout.transliterationMode !== 'banglish' &&
+      layout.id !== 'layout-bn-banglish'
+  );
   if (strict.length > 0) return strict;
   return layouts.filter((layout) => layout.category === 'custom');
 }
@@ -146,7 +151,10 @@ export interface LayoutCategorySlotInfo {
  * layouts belonging to the exact same category (e.g. Bengali Avrolink ⇋ Dohati).
  */
 export function getLayoutCategorySlot(
-  layout: Pick<KeyboardLayout, 'id' | 'category' | 'subCategory' | 'languageTag'> | null | undefined,
+  layout:
+    | Pick<KeyboardLayout, 'id' | 'category' | 'subCategory' | 'languageTag' | 'transliterationMode'>
+    | null
+    | undefined,
   defaultLayouts?: DefaultLayoutsMap
 ): LayoutCategorySlotInfo | null {
   if (!layout) return null;
@@ -163,6 +171,9 @@ export function getLayoutCategorySlot(
     };
   }
   if (layout.category === 'custom') {
+    if (layout.transliterationMode === 'banglish' || layout.id === 'layout-bn-banglish') {
+      return { groupKey: 'banglish', slotKey: 'main', label: 'Banglish' };
+    }
     if (layout.languageTag === 'bn' || layout.subCategory === 'main') {
       return { groupKey: 'main_bn', slotKey: 'main', label: 'Bengali' };
     }

@@ -211,6 +211,72 @@ export const DEFAULT_ENGLISH_LAYOUT: KeyboardLayout = {
   ],
 };
 
+export const DEFAULT_BANGLISH_LAYOUT: KeyboardLayout = {
+  id: 'layout-bn-banglish',
+  name: 'Banglish (Phonetic BN)',
+  category: 'custom',
+  languageTag: 'bn',
+  inputMode: 'phonetic',
+  transliterationMode: 'banglish',
+  isBuiltIn: true,
+  rows: [
+    {
+      id: 'bgl-row-1',
+      keys: [
+        k('bgl-q', 'q', 'q', { doublePress: '1', shiftOutput: 'Q', longPressOutput: '1' }),
+        k('bgl-w', 'w', 'w', { doublePress: '2', shiftOutput: 'W', longPressOutput: '2' }),
+        k('bgl-e', 'e', 'e', { doublePress: '3', shiftOutput: 'E', longPressOutput: '3' }),
+        k('bgl-r', 'r', 'r', { doublePress: '4', shiftOutput: 'R', longPressOutput: '4' }),
+        k('bgl-t', 't', 't', { doublePress: '5', shiftOutput: 'T', longPressOutput: '5' }),
+        k('bgl-y', 'y', 'y', { doublePress: '6', shiftOutput: 'Y', longPressOutput: '6' }),
+        k('bgl-u', 'u', 'u', { doublePress: '7', shiftOutput: 'U', longPressOutput: '7' }),
+        k('bgl-i', 'i', 'i', { doublePress: '8', shiftOutput: 'I', longPressOutput: '8' }),
+        k('bgl-o', 'o', 'o', { doublePress: '9', shiftOutput: 'O', longPressOutput: '9' }),
+        k('bgl-p', 'p', 'p', { doublePress: '0', shiftOutput: 'P', longPressOutput: '0' }),
+      ],
+    },
+    {
+      id: 'bgl-row-2',
+      keys: [
+        k('bgl-a', 'a', 'a', { shiftOutput: 'A', longPressAction: 'Select all' }),
+        k('bgl-s', 's', 's', { shiftOutput: 'S', longPressOutput: 'শ' }),
+        k('bgl-d', 'd', 'd', { shiftOutput: 'D', longPressOutput: 'ড' }),
+        k('bgl-f', 'f', 'f', { shiftOutput: 'F', longPressAction: 'TOGGLE_FLOATING' }),
+        k('bgl-g', 'g', 'g', { shiftOutput: 'G', longPressOutput: 'ঘ' }),
+        k('bgl-h', 'h', 'h', { shiftOutput: 'H', longPressAction: 'Move HOME' }),
+        k('bgl-j', 'j', 'j', { shiftOutput: 'J', longPressOutput: 'ঝ' }),
+        k('bgl-k', 'k', 'k', { shiftOutput: 'K', longPressOutput: 'খ' }),
+        k('bgl-l', 'l', 'l', { shiftOutput: 'L', longPressOutput: 'ল' }),
+      ],
+    },
+    {
+      id: 'bgl-row-3',
+      keys: [
+        k('bgl-shift', '⇧', '', { role: 'shift', width: 1.45, shiftOutput: '', longPressAction: 'TOGGLE_ONE_HANDED' }),
+        k('bgl-z', 'z', 'z', { shiftOutput: 'Z', longPressAction: 'Undo' }),
+        k('bgl-x', 'x', 'x', { shiftOutput: 'X', longPressAction: 'Cut' }),
+        k('bgl-c', 'c', 'c', { shiftOutput: 'C', longPressAction: 'Copy' }),
+        k('bgl-v', 'v', 'v', { shiftOutput: 'V', longPressAction: 'Paste' }),
+        k('bgl-b', 'b', 'b', { shiftOutput: 'B', longPressOutput: 'ভ' }),
+        k('bgl-n', 'n', 'n', { shiftOutput: 'N', longPressOutput: 'ণ' }),
+        k('bgl-m', 'm', 'm', { shiftOutput: 'M', longPressOutput: 'ং' }),
+        k('bgl-bs', '⌫', '', { role: 'backspace', width: 1.45, shiftOutput: '', longPressAction: 'delete all' }),
+      ],
+    },
+    {
+      id: 'bgl-row-4',
+      keys: [
+        k('bgl-sym', '?123', '', { role: 'symbol', width: 1.35, shiftOutput: '', longPressAction: 'Open numpad' }),
+        k('bgl-lang', '🌐', '', { role: 'lang', width: 1.1, shiftOutput: '', longPressAction: 'SWITCH_NEXT_LANG' }),
+        k('bgl-comma', ',', ',', { doublePress: ';', shiftOutput: '<', longPressAction: 'Open Clipboard' }),
+        k('bgl-space', 'Banglish', ' ', { role: 'space', width: 4.1, shiftOutput: ' ', longPressAction: 'Voice input' }),
+        k('bgl-dot', '।', '।', { doublePress: '.', triplePress: '?', shiftOutput: '?', longPressAction: 'Open text editing' }),
+        k('bgl-enter', '↵', '\n', { role: 'enter', width: 1.45, shiftOutput: '\n', longPressAction: 'Open emoji' }),
+      ],
+    },
+  ],
+};
+
 export const DEFAULT_NUMPAD_LAYOUT: KeyboardLayout = {
   id: 'layout-numpad-default',
   name: 'Standard Numpad',
@@ -684,6 +750,7 @@ export const DEFAULT_MACRO_LAYOUT: KeyboardLayout = {
 
 export const DEFAULT_LAYOUTS: KeyboardLayout[] = [
   DEFAULT_BANGLA_LAYOUT,
+  DEFAULT_BANGLISH_LAYOUT,
   DEFAULT_ENGLISH_LAYOUT,
   DEFAULT_NUMPAD_LAYOUT,
   DEFAULT_NUMPAD2_LAYOUT,

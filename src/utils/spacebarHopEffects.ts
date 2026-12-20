@@ -53,6 +53,7 @@ export interface SpacebarAquariumConfig {
   variant: SpacebarAquariumVariantId;
   fishCount: number;
   jumpOnSpace: boolean;
+  together?: boolean;
   typeKeyPond?: boolean;
   size: number;
 }
@@ -139,6 +140,7 @@ export const DEFAULT_SPACEBAR_AQUARIUM_CONFIG: SpacebarAquariumConfig = {
   variant: 'tropical_pond',
   fishCount: 3,
   jumpOnSpace: true,
+  together: false,
   typeKeyPond: false,
   size: 1.0,
 };
@@ -620,6 +622,7 @@ export function mergeSpacebarAquariumConfig(
     variant: validVariant,
     fishCount,
     jumpOnSpace: partial?.jumpOnSpace !== false,
+    together: Boolean(partial?.together),
     typeKeyPond: Boolean(partial?.typeKeyPond),
     size: Number.isFinite(size) ? size : DEFAULT_SPACEBAR_AQUARIUM_CONFIG.size,
   };
@@ -713,6 +716,47 @@ export function buildHopPathTimeline(
     segments,
     totalDurationMs: hopCount * perHopMs,
     points,
+  };
+}
+
+/**
+ * Builds simultaneous hop segments launching from a single start point (Spacebar)
+ * to every typed key at the exact same moment (t = 0).
+ */
+export function buildSimultaneousHopTimeline(
+  pressedKeys: KeyHopPoint[],
+  speed: KeyHopSpeed = 'fast',
+  startPoint?: KeyHopPoint | null
+): HopTimeline {
+  const cleanKeys = pressedKeys
+    .filter((p) => Number.isFinite(p.xPct) && Number.isFinite(p.yPct))
+    .slice(-16);
+
+  if (cleanKeys.length === 0) {
+    return { segments: [], totalDurationMs: 0, points: [] };
+  }
+
+  const origin: KeyHopPoint = startPoint ?? { xPct: 50, yPct: 88, label: 'space' };
+  const durationMs = speed === 'ultra_fast' ? 300 : speed === 'smooth' ? 540 : 410;
+
+  const segments: HopSegment[] = cleanKeys.map((to) => {
+    const dx = to.xPct - origin.xPct;
+    const dy = to.yPct - origin.yPct;
+    const dist = Math.hypot(dx, dy);
+    const arcHeightPct = dist < 2 ? 22 : Math.max(14, Math.min(34, 12 + dist * 0.28));
+    return {
+      from: origin,
+      to,
+      startMs: 0,
+      durationMs,
+      arcHeightPct,
+    };
+  });
+
+  return {
+    segments,
+    totalDurationMs: durationMs,
+    points: cleanKeys,
   };
 }
 

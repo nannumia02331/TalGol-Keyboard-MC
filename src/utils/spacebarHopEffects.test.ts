@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   buildHopPathTimeline,
   buildSamplePreviewPoints,
+  buildSimultaneousHopTimeline,
   computeAdaptiveHopTiming,
   KEY_HOP_VARIANTS,
   mergeKeyHopTrailConfig,
@@ -79,16 +80,37 @@ describe('spacebarHopEffects', () => {
     assert.equal(end.yPct, 70);
   });
 
-  it('safely clamps key hop and aquarium configuration values', () => {
+  it('builds simultaneous Together segments launching from spacebar at t=0', () => {
+    const keys = [
+      { xPct: 18, yPct: 24, label: 'a' },
+      { xPct: 50, yPct: 48, label: 'b' },
+      { xPct: 82, yPct: 20, label: 'c' },
+    ];
+    const space = { xPct: 50, yPct: 88, label: 'space' };
+    const tl = buildSimultaneousHopTimeline(keys, 'fast', space);
+    assert.equal(tl.segments.length, 3);
+    for (let i = 0; i < keys.length; i++) {
+      assert.equal(tl.segments[i].startMs, 0);
+      assert.equal(tl.segments[i].from.label, 'space');
+      assert.equal(tl.segments[i].to.label, keys[i].label);
+      assert.equal(tl.segments[i].durationMs, tl.totalDurationMs);
+    }
+  });
+
+  it('safely clamps key hop and aquarium configuration values including together toggle', () => {
     const hop = mergeKeyHopTrailConfig({ enabled: true, variant: 'cricket', size: 9 });
     assert.equal(hop.enabled, true);
     assert.equal(hop.variant, 'cricket');
     assert.equal(hop.size, 1.5);
 
-    const pond = mergeSpacebarAquariumConfig({ enabled: true, fishCount: 99, size: 0.1 });
-    assert.equal(pond.enabled, true);
-    assert.equal(pond.fishCount, 5);
-    assert.equal(pond.size, 0.8);
-    assert.equal(pond.jumpOnSpace, true);
+    const pondDefault = mergeSpacebarAquariumConfig({ enabled: true, fishCount: 99, size: 0.1 });
+    assert.equal(pondDefault.enabled, true);
+    assert.equal(pondDefault.fishCount, 5);
+    assert.equal(pondDefault.size, 0.8);
+    assert.equal(pondDefault.jumpOnSpace, true);
+    assert.equal(pondDefault.together, false);
+
+    const pondTogether = mergeSpacebarAquariumConfig({ enabled: true, together: true });
+    assert.equal(pondTogether.together, true);
   });
 });

@@ -91,6 +91,12 @@ import {
   resolveLayoutTypeOption,
   validateUniqueLayoutName,
 } from '../../utils/layoutStudioLogic';
+import {
+  countReplacingModuleRules,
+  parseKeyModifyingRules,
+  REPLACING_CONDITION_META,
+  ReplacingConditionKey,
+} from '../../utils/layoutRules';
 import { downloadJsonFile, fileToDataUrl } from '../../utils/storage';
 import {
   ANIMATED_SVG_STYLE_PRESETS,
@@ -344,6 +350,8 @@ export const LayoutEditorStudioTab: React.FC<LayoutEditorStudioTabProps> = ({
   const [keyEditorMode, setKeyEditorMode] = useState<'view' | 'property'>('view');
   const [labelActionExpanded, setLabelActionExpanded] = useState(false);
   const [charBehaviorMode, setCharBehaviorMode] = useState<'normal' | 'shift'>('normal');
+  const [showKeyModifyingRules, setShowKeyModifyingRules] = useState(false);
+  const [showReplacingModule, setShowReplacingModule] = useState(false);
 
   // Drag-and-drop state inside preview
   const [dragState, setDragState] = useState<{
@@ -4094,6 +4102,136 @@ export const LayoutEditorStudioTab: React.FC<LayoutEditorStudioTabProps> = ({
           )}
         </div>
       )}
+
+      {/* KEY MODIFYING RULES (collapsed by default) */}
+      <div
+        data-testid="key-modifying-rules-section"
+        className="rounded-3xl border border-indigo-200/80 bg-white/95 shadow-sm overflow-hidden"
+      >
+        <button
+          type="button"
+          data-testid="key-modifying-rules-toggle"
+          aria-expanded={showKeyModifyingRules}
+          onClick={() => setShowKeyModifyingRules((v) => !v)}
+          className="w-full px-4 py-3.5 flex items-center justify-between gap-3 bg-gradient-to-r from-indigo-50 via-violet-50/70 to-white hover:from-indigo-100/70 transition-colors text-left"
+        >
+          <div className="min-w-0">
+            <div className="text-sm font-extrabold text-indigo-950 flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
+              <span>Key Modifying Rules</span>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-indigo-100 text-indigo-800 border border-indigo-200 tabular-nums">
+                {parseKeyModifyingRules(editingLayout.keyModifyingRules).length}
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-600 mt-0.5">
+              একটি অক্ষরের পর আরেকটি অক্ষর চাপলে মিলিয়ে নতুন অক্ষর তৈরি (যেমন: এ+এ=ঐ, ও+ও=ঔ)
+            </p>
+          </div>
+          {showKeyModifyingRules ? (
+            <ChevronUp className="w-4 h-4 text-indigo-700 shrink-0" />
+          ) : (
+            <ChevronDown className="w-4 h-4 text-indigo-700 shrink-0" />
+          )}
+        </button>
+
+        {showKeyModifyingRules && (
+          <div className="p-4 space-y-3 border-t border-indigo-100 bg-white">
+            <div className="text-xs text-slate-600 leading-relaxed">
+              প্রতি লাইনে একটি করে রুল লিখুন। উদাহরণ: <span className="font-mono font-bold text-indigo-700">এ+এ=ঐ</span> অথবা <span className="font-mono font-bold text-indigo-700">ও+ও=ঔ</span>। এটি উপরের নির্বাচিত লেআউট (<span className="font-bold text-slate-900">{editingLayout.name}</span>)-এ সরাসরি কাজ করবে।
+            </div>
+            <textarea
+              data-testid="key-modifying-rules-input"
+              rows={5}
+              value={editingLayout.keyModifyingRules ?? ''}
+              onChange={(e) => {
+                const val = e.target.value;
+                mutateLayout((layout) => ({
+                  ...layout,
+                  keyModifyingRules: val,
+                }));
+              }}
+              placeholder={'এ+এ=ঐ\nও+ও=ঔ'}
+              className="w-full rounded-2xl border border-indigo-200 bg-slate-50 focus:bg-white p-3 text-sm font-mono text-slate-900 leading-relaxed focus:outline-none focus:ring-2 focus:ring-indigo-400/40 focus:border-indigo-500"
+            />
+          </div>
+        )}
+      </div>
+
+      {/* REPLACING MODULE (collapsed by default) */}
+      <div
+        data-testid="replacing-module-section"
+        className="rounded-3xl border border-teal-200/80 bg-white/95 shadow-sm overflow-hidden"
+      >
+        <button
+          type="button"
+          data-testid="replacing-module-toggle"
+          aria-expanded={showReplacingModule}
+          onClick={() => setShowReplacingModule((v) => !v)}
+          className="w-full px-4 py-3.5 flex items-center justify-between gap-3 bg-gradient-to-r from-teal-50 via-cyan-50/70 to-white hover:from-teal-100/70 transition-colors text-left"
+        >
+          <div className="min-w-0">
+            <div className="text-sm font-extrabold text-teal-950 flex items-center gap-2">
+              <Type className="w-4 h-4 text-teal-600 shrink-0" />
+              <span>Replacing module</span>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-teal-100 text-teal-800 border border-teal-200 tabular-nums">
+                {countReplacingModuleRules(editingLayout.replacingModule)}
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-600 mt-0.5">
+              শব্দ ও অক্ষর স্বয়ংক্রিয় পরিবর্তন: বিদদুত=বিদ্যুৎ, তমরা=তোমরা, তমাদের=তোমাদের
+            </p>
+          </div>
+          {showReplacingModule ? (
+            <ChevronUp className="w-4 h-4 text-teal-700 shrink-0" />
+          ) : (
+            <ChevronDown className="w-4 h-4 text-teal-700 shrink-0" />
+          )}
+        </button>
+
+        {showReplacingModule && (
+          <div className="p-4 space-y-4 border-t border-teal-100 bg-white">
+            <p className="text-xs text-slate-600">
+              প্রতি লাইনে <span className="font-mono font-bold text-teal-700">ভুল=সঠিক</span> ফরম্যাটে লিখুন। উপরের নির্বাচিত লেআউট (<span className="font-bold text-slate-900">{editingLayout.name}</span>)-এ প্রতিটি ক্যাটাগরি নিজের শর্ত অনুযায়ী কাজ করবে।
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              {REPLACING_CONDITION_META.map((meta) => {
+                const key = meta.key as ReplacingConditionKey;
+                const value = editingLayout.replacingModule?.[key] ?? '';
+                return (
+                  <div
+                    key={key}
+                    className="rounded-2xl border border-teal-200/80 bg-teal-50/30 p-3 space-y-2"
+                  >
+                    <div>
+                      <div className="text-xs font-extrabold text-teal-950">
+                        {meta.number}. {meta.bnTitle}
+                      </div>
+                      <div className="text-[11px] text-slate-600 mt-0.5">{meta.description}</div>
+                    </div>
+                    <textarea
+                      data-testid={`replacing-input-${key}`}
+                      rows={4}
+                      value={value}
+                      onChange={(e) => {
+                        const nextVal = e.target.value;
+                        mutateLayout((layout) => ({
+                          ...layout,
+                          replacingModule: {
+                            ...(layout.replacingModule ?? {}),
+                            [key]: nextVal,
+                          },
+                        }));
+                      }}
+                      placeholder={'বিদদুত=বিদ্যুৎ\nতমরা=তোমরা\nতমাদের=তোমাদের'}
+                      className="w-full rounded-xl border border-teal-200 bg-white p-2.5 text-xs sm:text-sm font-mono text-slate-900 leading-relaxed focus:outline-none focus:ring-2 focus:ring-teal-400/40 focus:border-teal-500"
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* CARTOON CREATE NEW LAYOUT DIALOG */}
       {showCreateModal && (

@@ -8,9 +8,9 @@ import {
 } from './keyboardSceneEffects';
 
 describe('keyboardSceneEffects', () => {
-  it('provides at least 12 distinct full-keyboard scene presets including all requested scenes', () => {
+  it('provides 20 distinct full-keyboard scene presets including all requested and newly added scenes', () => {
     const ids = KEYBOARD_SCENE_PRESETS.map((p) => p.id);
-    assert.ok(ids.length >= 12);
+    assert.equal(ids.length, 20);
     for (const required of [
       'pond_fish',
       'fireworks',
@@ -18,6 +18,14 @@ describe('keyboardSceneEffects', () => {
       'birds_butterflies',
       'planes_rockets',
       'rain_drops',
+      'snowfall',
+      'bubble_storm',
+      'heart_shower',
+      'galaxy_vortex',
+      'laser_show',
+      'golden_coins',
+      'autumn_leaves',
+      'neon_matrix',
     ]) {
       assert.equal(ids.includes(required as never), true, `missing ${required}`);
     }

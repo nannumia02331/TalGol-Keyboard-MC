@@ -1,6 +1,7 @@
 import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
   buildHopPathTimeline,
+  buildSimultaneousHopTimeline,
   FishPalette,
   getKeyHopVariantPreset,
   KeyHopPoint,
@@ -18,6 +19,8 @@ export interface ActiveHopRun {
   speed: KeyHopSpeed;
   size: number;
   fishPalette?: FishPalette;
+  fishPalettes?: FishPalette[];
+  together?: boolean;
 }
 
 const HopSpriteSvg: React.FC<{
@@ -198,7 +201,12 @@ interface KeyHopTrailOverlayProps {
 export const KeyHopTrailOverlay: React.FC<KeyHopTrailOverlayProps> = memo(
   ({ run, testId = 'key-hop-trail-overlay' }) => {
     const timeline = useMemo(
-      () => (run ? buildHopPathTimeline(run.points, run.speed, run.startPoint) : null),
+      () =>
+        run
+          ? run.together
+            ? buildSimultaneousHopTimeline(run.points, run.speed, run.startPoint)
+            : buildHopPathTimeline(run.points, run.speed, run.startPoint)
+          : null,
       [run]
     );
     const [elapsedMs, setElapsedMs] = useState(0);
@@ -234,7 +242,6 @@ export const KeyHopTrailOverlay: React.FC<KeyHopTrailOverlayProps> = memo(
     if (elapsedMs > timeline.totalDurationMs + 210) return null;
 
     const preset = getKeyHopVariantPreset(run.variant);
-    const sampled = sampleHopPosition(timeline, elapsedMs);
     const fadeOut =
       elapsedMs <= timeline.totalDurationMs
         ? 1
@@ -246,6 +253,128 @@ export const KeyHopTrailOverlay: React.FC<KeyHopTrailOverlayProps> = memo(
     );
     const isDirectional = run.variant === 'fish' || run.variant === 'bird';
     const isSpinning = preset.spinDegPerHop > 0;
+
+    if (run.together) {
+      const dur = Math.max(1, timeline.totalDurationMs);
+      const t = Math.max(0, Math.min(1, elapsedMs / dur));
+      const paletteList =
+        run.fishPalettes && run.fishPalettes.length > 0
+          ? run.fishPalettes
+          : run.fishPalette
+          ? [run.fishPalette]
+          : undefined;
+      const origin = run.startPoint ?? { xPct: 50, yPct: 88, label: 'space' };
+      const landingAge = elapsedMs - dur;
+      return (
+        <div
+          data-testid={testId}
+          data-together="true"
+          className="absolute inset-0 pointer-events-none overflow-visible z-30"
+          style={{ opacity: fadeOut }}
+          aria-hidden="true"
+        >
+          {/* Simultaneous Parabolic Dashed Arcs */}
+          <svg
+            viewBox="0 0 100 100"
+            preserveAspectRatio="none"
+            className="absolute inset-0 w-full h-full overflow-visible"
+          >
+            {timeline.segments.map((seg, idx) => {
+              const cx = (seg.from.xPct + seg.to.xPct) / 2;
+              const cy = (seg.from.yPct + seg.to.yPct) / 2 - seg.arcHeightPct * 1.15;
+              const d = `M ${seg.from.xPct} ${seg.from.yPct} Q ${cx} ${cy} ${seg.to.xPct} ${seg.to.yPct}`;
+              return (
+                <path
+                  key={`sim-arc-${idx}`}
+                  d={d}
+                  fill="none"
+                  stroke={preset.trailColor}
+                  strokeWidth="1.4"
+                  strokeDasharray="2.5 2.5"
+                  strokeLinecap="round"
+                  vectorEffect="non-scaling-stroke"
+                  opacity={0.78}
+                />
+              );
+            })}
+          </svg>
+
+          {/* Takeoff Ripple at Spacebar */}
+          {elapsedMs >= 0 && elapsedMs <= 260 && (
+            <span
+              className="absolute rounded-full"
+              style={{
+                left: `${origin.xPct}%`,
+                top: `${origin.yPct}%`,
+                width: `${Math.round((16 + (elapsedMs / 260) * 34) * run.size)}px`,
+                height: `${Math.round((16 + (elapsedMs / 260) * 34) * run.size)}px`,
+                transform: 'translate(-50%, -50%)',
+                border: `2px solid ${preset.primaryColor}`,
+                boxShadow: `0 0 10px ${preset.glowColor}`,
+                opacity: Math.max(0, 1 - elapsedMs / 260),
+              }}
+            />
+          )}
+
+          {/* Simultaneous Jumpers — One per typed key */}
+          {timeline.segments.map((seg, idx) => {
+            const arc = Math.sin(t * Math.PI) * seg.arcHeightPct;
+            const xPct = seg.from.xPct + (seg.to.xPct - seg.from.xPct) * t;
+            const yPct = seg.from.yPct + (seg.to.yPct - seg.from.yPct) * t - arc;
+            const edgeProximity = Math.abs(t - 0.5) * 2;
+            const squash = edgeProximity > 0.8 ? (edgeProximity - 0.8) * 1.1 : 0;
+            const scaleX = 1 + squash * 0.22;
+            const scaleY = 1 - squash * 0.18;
+            const dx = seg.to.xPct - seg.from.xPct;
+            const dy = seg.to.yPct - seg.from.yPct - Math.cos(t * Math.PI) * Math.PI * seg.arcHeightPct * 0.45;
+            const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
+            const rotDeg = isDirectional
+              ? Math.max(-42, Math.min(42, angleDeg * 0.55))
+              : isSpinning
+              ? t * preset.spinDegPerHop
+              : 0;
+            const flipX = isDirectional && seg.to.xPct < seg.from.xPct;
+            const itemPalette = paletteList ? paletteList[idx % paletteList.length] : undefined;
+
+            return (
+              <React.Fragment key={`sim-jump-${run.id}-${idx}`}>
+                {landingAge >= 0 && landingAge <= 240 && (
+                  <span
+                    className="absolute rounded-full"
+                    style={{
+                      left: `${seg.to.xPct}%`,
+                      top: `${seg.to.yPct}%`,
+                      width: `${Math.round((12 + (landingAge / 240) * 24) * run.size)}px`,
+                      height: `${Math.round((12 + (landingAge / 240) * 24) * run.size)}px`,
+                      transform: 'translate(-50%, -50%)',
+                      border: `2px solid ${preset.primaryColor}`,
+                      boxShadow: `0 0 10px ${preset.glowColor}`,
+                      opacity: Math.max(0, 1 - landingAge / 240),
+                    }}
+                  />
+                )}
+                <div
+                  data-testid={`${testId}-jumper`}
+                  style={{
+                    position: 'absolute',
+                    left: `${xPct}%`,
+                    top: `${yPct}%`,
+                    width: `${spritePx}px`,
+                    height: `${spritePx}px`,
+                    transform: `translate(-50%, -50%) scale(${flipX ? -scaleX : scaleX}, ${scaleY}) rotate(${flipX ? -rotDeg : rotDeg}deg)`,
+                    willChange: 'transform, left, top',
+                  }}
+                >
+                  <HopSpriteSvg variant={run.variant} fishPalette={itemPalette} />
+                </div>
+              </React.Fragment>
+            );
+          })}
+        </div>
+      );
+    }
+
+    const sampled = sampleHopPosition(timeline, elapsedMs);
     const rotDeg = isDirectional
       ? Math.max(-42, Math.min(42, sampled.angleDeg * 0.55))
       : isSpinning

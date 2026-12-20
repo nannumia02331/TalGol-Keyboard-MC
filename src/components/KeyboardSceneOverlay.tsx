@@ -399,6 +399,190 @@ export const KeyboardSceneOverlay: React.FC<KeyboardSceneOverlayProps> = memo(
             />
           </div>
         )}
+
+        {scene.sceneId === 'snowfall' && (
+          <div className="absolute inset-0 bg-gradient-to-b from-slate-900/45 via-sky-900/35 to-blue-950/45">
+            {Array.from({ length: 22 }).map((_, i) => (
+              <span
+                key={i}
+                className="talgol-scene-snow absolute -top-5 text-white drop-shadow-[0_0_6px_rgba(224,242,254,0.9)]"
+                style={{
+                  left: `${2 + ((i * 13) % 94)}%`,
+                  fontSize: `${11 + (i % 4) * 5}px`,
+                  animationDelay: `${(i % 7) * 110}ms`,
+                  animationDuration: `${1150 + (i % 4) * 220}ms`,
+                }}
+              >
+                {i % 3 === 0 ? '❄' : '•'}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {scene.sceneId === 'bubble_storm' && (
+          <div className="absolute inset-0 bg-gradient-to-t from-cyan-900/40 via-sky-500/20 to-fuchsia-400/20">
+            {Array.from({ length: 18 }).map((_, i) => {
+              const size = 14 + (i % 4) * 10;
+              return (
+                <span
+                  key={i}
+                  className="talgol-scene-bubble absolute -bottom-8 rounded-full border border-white/80"
+                  style={{
+                    left: `${3 + ((i * 17) % 92)}%`,
+                    width: `${size}px`,
+                    height: `${size}px`,
+                    background:
+                      'radial-gradient(circle at 30% 30%, rgba(255,255,255,0.85), rgba(56,189,248,0.22) 55%, rgba(232,121,249,0.32))',
+                    boxShadow: 'inset 0 0 8px rgba(255,255,255,0.65)',
+                    animationDelay: `${(i % 6) * 95}ms`,
+                    animationDuration: `${950 + (i % 4) * 210}ms`,
+                  }}
+                />
+              );
+            })}
+          </div>
+        )}
+
+        {scene.sceneId === 'heart_shower' && (
+          <div className="absolute inset-0 bg-gradient-to-b from-rose-950/35 via-pink-500/20 to-rose-400/25">
+            {Array.from({ length: 18 }).map((_, i) => (
+              <span
+                key={i}
+                className="talgol-scene-heart absolute -top-6 drop-shadow-[0_0_8px_rgba(244,63,94,0.75)]"
+                style={{
+                  left: `${3 + ((i * 19) % 92)}%`,
+                  fontSize: `${15 + (i % 4) * 5}px`,
+                  animationDelay: `${(i % 6) * 90}ms`,
+                  animationDuration: `${1050 + (i % 3) * 180}ms`,
+                }}
+              >
+                {i % 3 === 0 ? '💖' : i % 3 === 1 ? '❤️' : '💗'}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {scene.sceneId === 'galaxy_vortex' && (
+          <div className="absolute inset-0 bg-slate-950/65 flex items-center justify-center overflow-hidden">
+            <div
+              className="talgol-scene-vortex w-[140%] aspect-square rounded-full opacity-85 blur-[1px]"
+              style={{
+                background:
+                  'conic-gradient(from 0deg, transparent 0deg, #6366f1 40deg, #c084fc 85deg, transparent 130deg, #38bdf8 190deg, #e879f9 250deg, transparent 310deg)',
+              }}
+            />
+            {Array.from({ length: 14 }).map((_, i) => (
+              <span
+                key={i}
+                className="talgol-star-twinkle absolute rounded-full bg-white"
+                style={{
+                  left: `${8 + ((i * 23) % 84)}%`,
+                  top: `${10 + ((i * 31) % 80)}%`,
+                  width: `${2 + (i % 3)}px`,
+                  height: `${2 + (i % 3)}px`,
+                  boxShadow: '0 0 8px #FDE047',
+                  animationDelay: `${i * 110}ms`,
+                }}
+              />
+            ))}
+          </div>
+        )}
+
+        {scene.sceneId === 'laser_show' && (
+          <div className="absolute inset-0 bg-slate-950/70 overflow-hidden">
+            {[
+              { left: '12%', color: '#F43F5E', delay: '0ms', deg: '28deg' },
+              { left: '34%', color: '#22D3EE', delay: '90ms', deg: '-22deg' },
+              { left: '54%', color: '#4ADE80', delay: '170ms', deg: '14deg' },
+              { left: '72%', color: '#E879F9', delay: '60ms', deg: '-32deg' },
+              { left: '88%', color: '#FACC15', delay: '140ms', deg: '20deg' },
+            ].map((beam, i) => (
+              <span
+                key={i}
+                className="talgol-scene-laser absolute -top-6 h-[135%] w-1 origin-top"
+                style={{
+                  left: beam.left,
+                  background: `linear-gradient(180deg, #FFFFFF 0%, ${beam.color} 45%, transparent 100%)`,
+                  boxShadow: `0 0 14px 4px ${beam.color}`,
+                  transform: `rotate(${beam.deg})`,
+                  animationDelay: beam.delay,
+                }}
+              />
+            ))}
+            <span
+              className="talgol-neon-scan absolute inset-x-0 top-1/2 h-1"
+              style={{
+                background: 'linear-gradient(90deg, transparent, #22D3EE, #FFFFFF, #F43F5E, transparent)',
+                boxShadow: '0 0 14px #22D3EE',
+              }}
+            />
+          </div>
+        )}
+
+        {scene.sceneId === 'golden_coins' && (
+          <div className="absolute inset-0 bg-gradient-to-b from-amber-950/35 via-amber-500/15 to-yellow-900/30">
+            {Array.from({ length: 18 }).map((_, i) => (
+              <span
+                key={i}
+                className="talgol-scene-coin absolute -top-6 flex items-center justify-center rounded-full border-2 border-yellow-200 font-black text-amber-950 shadow-[0_0_12px_rgba(250,204,21,0.8)]"
+                style={{
+                  left: `${4 + ((i * 17) % 90)}%`,
+                  width: `${18 + (i % 3) * 4}px`,
+                  height: `${18 + (i % 3) * 4}px`,
+                  fontSize: '10px',
+                  background: 'radial-gradient(circle at 35% 30%, #FEF9C3 0%, #FACC15 55%, #B45309 100%)',
+                  animationDelay: `${(i % 7) * 85}ms`,
+                  animationDuration: `${950 + (i % 4) * 160}ms`,
+                }}
+              >
+                ৳
+              </span>
+            ))}
+          </div>
+        )}
+
+        {scene.sceneId === 'autumn_leaves' && (
+          <div className="absolute inset-0 bg-gradient-to-b from-amber-950/30 via-orange-600/20 to-amber-400/25">
+            {Array.from({ length: 16 }).map((_, i) => (
+              <span
+                key={i}
+                className="talgol-scene-leaf absolute -top-6 drop-shadow-md"
+                style={{
+                  left: `${4 + ((i * 19) % 92)}%`,
+                  fontSize: `${17 + (i % 3) * 5}px`,
+                  animationDelay: `${(i % 6) * 115}ms`,
+                  animationDuration: `${1150 + (i % 4) * 200}ms`,
+                }}
+              >
+                {i % 3 === 0 ? '🍁' : i % 3 === 1 ? '🍂' : '🍃'}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {scene.sceneId === 'neon_matrix' && (
+          <div className="absolute inset-0 bg-slate-950/75 overflow-hidden font-mono font-bold">
+            {Array.from({ length: 14 }).map((_, i) => {
+              const glyphs = '01কখগঘবাংলাতালগোল';
+              const colChars = Array.from({ length: 7 })
+                .map((__, r) => glyphs[(i * 3 + r * 5) % glyphs.length])
+                .join('\n');
+              return (
+                <pre
+                  key={i}
+                  className="talgol-scene-matrix absolute -top-24 text-[11px] leading-[1.15] text-emerald-400 whitespace-pre drop-shadow-[0_0_8px_rgba(34,197,94,0.95)]"
+                  style={{
+                    left: `${2 + i * 7.1}%`,
+                    animationDelay: `${(i % 5) * 130}ms`,
+                    animationDuration: `${950 + (i % 4) * 180}ms`,
+                  }}
+                >
+                  {colChars}
+                </pre>
+              );
+            })}
+          </div>
+        )}
       </div>
     );
   }

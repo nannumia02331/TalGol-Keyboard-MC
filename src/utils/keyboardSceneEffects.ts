@@ -12,7 +12,15 @@ export type KeyboardSceneEffectId =
   | 'sakura_breeze'
   | 'ocean_wave'
   | 'confetti_party'
-  | 'aurora_sky';
+  | 'aurora_sky'
+  | 'snowfall'
+  | 'bubble_storm'
+  | 'heart_shower'
+  | 'galaxy_vortex'
+  | 'laser_show'
+  | 'golden_coins'
+  | 'autumn_leaves'
+  | 'neon_matrix';
 
 export type KeyboardSceneTriggerType = 'enter' | 'space' | 'backspace' | 'shift' | 'custom';
 
@@ -151,6 +159,78 @@ export const KEYBOARD_SCENE_PRESETS: KeyboardScenePreset[] = [
     defaultDurationMs: 2100,
     accentGradient: 'from-emerald-400 to-violet-600',
     previewBg: 'linear-gradient(135deg, #022c22 0%, #10b981 45%, #7c3aed 100%)',
+  },
+  {
+    id: 'snowfall',
+    name: 'Winter Snowfall',
+    bnName: 'তুষারপাত',
+    icon: '❄️',
+    defaultDurationMs: 1950,
+    accentGradient: 'from-sky-300 to-blue-500',
+    previewBg: 'linear-gradient(135deg, #0f172a 0%, #1e3a8a 52%, #bae6fd 100%)',
+  },
+  {
+    id: 'bubble_storm',
+    name: 'Bubble Storm',
+    bnName: 'রঙিন বাবল ঝড়',
+    icon: '🫧',
+    defaultDurationMs: 1750,
+    accentGradient: 'from-cyan-400 to-fuchsia-400',
+    previewBg: 'linear-gradient(135deg, #0891b2 0%, #38bdf8 52%, #e879f9 100%)',
+  },
+  {
+    id: 'heart_shower',
+    name: 'Heart Shower',
+    bnName: 'হৃদয়ের বৃষ্টি',
+    icon: '💖',
+    defaultDurationMs: 1750,
+    accentGradient: 'from-rose-500 to-pink-400',
+    previewBg: 'linear-gradient(135deg, #881337 0%, #e11d48 52%, #fbcfe8 100%)',
+  },
+  {
+    id: 'galaxy_vortex',
+    name: 'Galaxy Vortex',
+    bnName: 'গ্যালাক্সি ঘূর্ণি',
+    icon: '🌀',
+    defaultDurationMs: 1900,
+    accentGradient: 'from-indigo-500 to-fuchsia-600',
+    previewBg: 'linear-gradient(135deg, #020617 0%, #312e81 48%, #a855f7 100%)',
+  },
+  {
+    id: 'laser_show',
+    name: 'Laser Show',
+    bnName: 'লেজার লাইট শো',
+    icon: '🔦',
+    defaultDurationMs: 1450,
+    accentGradient: 'from-rose-500 to-emerald-400',
+    previewBg: 'linear-gradient(135deg, #020617 0%, #881337 50%, #059669 100%)',
+  },
+  {
+    id: 'golden_coins',
+    name: 'Golden Coins',
+    bnName: 'সোনালি মুদ্রা',
+    icon: '🪙',
+    defaultDurationMs: 1700,
+    accentGradient: 'from-amber-400 to-yellow-600',
+    previewBg: 'linear-gradient(135deg, #451a03 0%, #d97706 52%, #fde047 100%)',
+  },
+  {
+    id: 'autumn_leaves',
+    name: 'Autumn Leaves',
+    bnName: 'শরতের পাতা ঝরা',
+    icon: '🍂',
+    defaultDurationMs: 1950,
+    accentGradient: 'from-orange-500 to-amber-600',
+    previewBg: 'linear-gradient(135deg, #7c2d12 0%, #ea580c 52%, #fcd34d 100%)',
+  },
+  {
+    id: 'neon_matrix',
+    name: 'Neon Matrix',
+    bnName: 'নিয়ন ম্যাট্রিক্স',
+    icon: '🟢',
+    defaultDurationMs: 1650,
+    accentGradient: 'from-emerald-400 to-green-700',
+    previewBg: 'linear-gradient(135deg, #020617 0%, #064e3b 52%, #22c55e 100%)',
   },
 ];
 

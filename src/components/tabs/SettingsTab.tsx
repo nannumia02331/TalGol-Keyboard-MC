@@ -1,22 +1,19 @@
 import React, { useState } from 'react';
 import {
-  ArrowRight,
   Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   ChevronUp,
   LayoutGrid,
-  Plus,
   RotateCcw,
   ShieldCheck,
   SlidersHorizontal,
   Smartphone,
-  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
-import { ChangeToRule, KeyCombinationRule, KeyboardLayout, LayoutCategory, TalGolState } from '../../types/keyboard';
+import { KeyboardLayout, LayoutCategory, TalGolState } from '../../types/keyboard';
 import {
   applyDefaultLayoutAssignment,
   DefaultLayoutTypeId,
@@ -49,7 +46,6 @@ type SettingsSectionId =
   | 'default_layouts'
   | 'icon_style_default_layout'
   | 'typing_mode'
-  | 'key_rules'
   | 'reset_studio';
 
 const IconStyleSquircleGlyph: React.FC<{ typeId: DefaultLayoutTypeId }> = ({ typeId }) => {
@@ -199,7 +195,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     default_layouts: false,
     icon_style_default_layout: false,
     typing_mode: false,
-    key_rules: false,
     reset_studio: false,
   });
 
@@ -211,9 +206,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const [activeIconStyleTypeId, setActiveIconStyleTypeId] =
     useState<DefaultLayoutTypeId | null>(null);
 
-  const [selectedLayoutId, setSelectedLayoutId] = useState<string>(
-    activePreviewLayoutId || settings.defaultLayouts.main
-  );
   const [pendingDeleteLayout, setPendingDeleteLayout] = useState<KeyboardLayout | null>(null);
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -245,17 +237,9 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         ),
       },
     }));
-    if (selectedLayoutId === target.id) {
-      setSelectedLayoutId(result.nextEditingId);
-    }
     setPendingDeleteLayout(null);
     showNotice('ok', `"${target.name}" লেআউট ডিলিট করা হয়েছে`);
   };
-
-  const [inputTokens, setInputTokens] = useState<string[]>(['', '']);
-  const [outputValue, setOutputValue] = useState('');
-  const [changeFrom, setChangeFrom] = useState('');
-  const [changeTo, setChangeTo] = useState('');
 
   const updateSettings = (patch: Partial<typeof settings>) => {
     onUpdateState((prev) => ({
@@ -268,75 +252,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     onUpdateState((prev) => ({
       ...prev,
       ruleSettings: { ...prev.ruleSettings, ...patch },
-    }));
-  };
-
-  const layoutRules = state.rules.filter((r) => r.layoutId === selectedLayoutId);
-  const changeToRules = state.changeToRules ?? [];
-
-  const handleAddRule = () => {
-    const cleaned = inputTokens.map((t) => t).filter((t) => t.length > 0);
-    if (cleaned.length < 2 || !outputValue) return;
-    const newRule: KeyCombinationRule = {
-      id: `rule-${Date.now()}`,
-      layoutId: selectedLayoutId,
-      inputs: cleaned,
-      output: outputValue,
-      enabled: true,
-    };
-    onUpdateState((prev) => ({
-      ...prev,
-      rules: [newRule, ...prev.rules],
-    }));
-    setInputTokens(['', '']);
-    setOutputValue('');
-  };
-
-  const toggleRule = (id: string) => {
-    onUpdateState((prev) => ({
-      ...prev,
-      rules: prev.rules.map((r) => (r.id === id ? { ...r, enabled: !r.enabled } : r)),
-    }));
-  };
-
-  const deleteRule = (id: string) => {
-    onUpdateState((prev) => ({
-      ...prev,
-      rules: prev.rules.filter((r) => r.id !== id),
-    }));
-  };
-
-  const handleAddChangeToRule = () => {
-    const f = changeFrom.trim();
-    const t = changeTo.trim();
-    if (!f || !t) return;
-    const item: ChangeToRule = {
-      id: `cto-${Date.now()}`,
-      from: f,
-      to: t,
-      enabled: true,
-    };
-    onUpdateState((prev) => ({
-      ...prev,
-      changeToRules: [item, ...(prev.changeToRules ?? [])],
-    }));
-    setChangeFrom('');
-    setChangeTo('');
-  };
-
-  const toggleChangeToRule = (id: string) => {
-    onUpdateState((prev) => ({
-      ...prev,
-      changeToRules: (prev.changeToRules ?? []).map((r) =>
-        r.id === id ? { ...r, enabled: !r.enabled } : r
-      ),
-    }));
-  };
-
-  const deleteChangeToRule = (id: string) => {
-    onUpdateState((prev) => ({
-      ...prev,
-      changeToRules: (prev.changeToRules ?? []).filter((r) => r.id !== id),
     }));
   };
 
@@ -975,244 +890,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               ))}
             </div>
           </div>
-        </div>
-          </div>
-        )}
-      </div>
-
-      {/* Multi-Character Combination Rules Engine (Per-Layout) moved from Key Rules Tab */}
-      <div className="bg-amber-50/45 border border-amber-200 rounded-2xl shadow-xs overflow-hidden transition-all">
-        <button
-          type="button"
-          onClick={() => toggleSection('key_rules')}
-          className="w-full p-4 sm:p-5 flex items-center justify-between gap-3 text-left bg-gradient-to-r from-amber-50/90 to-white hover:bg-amber-50 transition-colors"
-        >
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 text-white flex items-center justify-center shrink-0 shadow-sm">
-              <Sparkles className="w-5 h-5" />
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-sm sm:text-base font-bold text-slate-900">
-                Key Combination Rules (Per Layout)
-              </h2>
-              <span className="px-2 py-0.5 rounded-lg bg-amber-100 text-amber-800 text-[10px] font-bold">
-                {layoutRules.length + changeToRules.length} rules
-              </span>
-            </div>
-          </div>
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/80 border border-amber-200/80 text-amber-800 text-[11px] font-semibold shrink-0">
-            <span>{openSections.key_rules ? 'Hide' : 'Show'}</span>
-            {openSections.key_rules ? (
-              <ChevronUp className="w-4 h-4" />
-            ) : (
-              <ChevronDown className="w-4 h-4" />
-            )}
-          </div>
-        </button>
-
-        {openSections.key_rules && (
-          <div className="p-4 sm:p-6 border-t border-amber-100 bg-white/75 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <span className="text-xs font-semibold text-slate-700">Target Layout</span>
-              <select
-                value={selectedLayoutId}
-                onChange={(e) => setSelectedLayoutId(e.target.value)}
-                className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-900 focus:outline-none focus:border-teal-600"
-              >
-                {state.layouts.map((lay) => (
-                  <option key={lay.id} value={lay.id}>
-                    Layout: {lay.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-        {/* Rule Builder */}
-        <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
-          <div className="text-xs font-semibold text-slate-700">
-            Create New Sequence Rule for {state.layouts.find((l) => l.id === selectedLayoutId)?.name}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {inputTokens.map((tok, idx) => (
-              <React.Fragment key={idx}>
-                <div className="flex items-center gap-1">
-                  <input
-                    type="text"
-                    value={tok}
-                    onChange={(e) => {
-                      const next = [...inputTokens];
-                      next[idx] = e.target.value;
-                      setInputTokens(next);
-                    }}
-                    placeholder={`Key ${idx + 1}`}
-                    className="w-20 rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-sm text-center font-semibold focus:outline-none focus:border-teal-600"
-                  />
-                  {inputTokens.length > 2 && (
-                    <button
-                      type="button"
-                      onClick={() => setInputTokens(inputTokens.filter((_, i) => i !== idx))}
-                      className="text-slate-400 hover:text-rose-600 text-xs px-1"
-                      title="Remove key slot"
-                    >
-                      ×
-                    </button>
-                  )}
-                </div>
-                {idx < inputTokens.length - 1 && (
-                  <span className="text-slate-400 font-bold">+</span>
-                )}
-              </React.Fragment>
-            ))}
-
-            <button
-              type="button"
-              onClick={() => setInputTokens([...inputTokens, ''])}
-              className="px-1.5 py-0.5 rounded-xl border border-dashed border-slate-300 text-xs font-medium text-slate-600 hover:border-teal-600 hover:text-teal-700"
-            >
-              + Key
-            </button>
-
-            <ArrowRight className="w-4 h-4 text-slate-400 mx-1" />
-
-            <input
-              type="text"
-              value={outputValue}
-              onChange={(e) => setOutputValue(e.target.value)}
-              placeholder="Output word / conjunct / sentence"
-              className="flex-1 min-w-[180px] rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold focus:outline-none focus:border-teal-600"
-            />
-
-            <button
-              type="button"
-              onClick={handleAddRule}
-              className="px-2 py-0.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold flex items-center gap-1.5"
-            >
-              <Plus className="w-4 h-4" />
-              Add Rule
-            </button>
-          </div>
-        </div>
-
-        {/* Rules List */}
-        {layoutRules.length === 0 ? (
-          <div className="text-center py-8 border border-dashed border-slate-200 rounded-2xl text-xs text-slate-500">
-            No combination rules configured for this layout yet. Add a 2+ key rule above.
-          </div>
-        ) : (
-          <div className="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden">
-            {layoutRules.map((rule) => (
-              <div
-                key={rule.id}
-                className="px-4 py-3 bg-white flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50/70"
-              >
-                <div className="flex flex-wrap items-center gap-2 text-sm">
-                  <span className="font-semibold text-slate-800 bg-slate-100 px-2.5 py-1 rounded-lg">
-                    {rule.inputs.join(' + ')}
-                  </span>
-                  <span className="text-slate-400 font-bold">=</span>
-                  <span className="font-bold text-teal-800 bg-teal-50 px-2.5 py-1 rounded-lg">
-                    {rule.output}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => toggleRule(rule.id)}
-                    className={`px-1.5 py-1 rounded-lg text-xs font-semibold ${
-                      rule.enabled
-                        ? 'bg-emerald-50 text-emerald-700'
-                        : 'bg-slate-100 text-slate-500'
-                    }`}
-                  >
-                    {rule.enabled ? 'Active' : 'Paused'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => deleteRule(rule.id)}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                    title="Delete rule"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Change To Rule Section inside Key Combination Rules */}
-        <div className="pt-4 border-t border-slate-100 space-y-3">
-          <h3 className="text-sm font-bold text-slate-900">
-            Change To Rule
-          </h3>
-
-          <div className="bg-indigo-50/50 border border-indigo-200/80 rounded-2xl p-3.5 flex flex-wrap items-center gap-2">
-            <input
-              type="text"
-              value={changeFrom}
-              onChange={(e) => setChangeFrom(e.target.value)}
-              placeholder="From"
-              className="flex-1 min-w-[140px] rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold focus:outline-none focus:border-indigo-600"
-            />
-            <ArrowRight className="w-4 h-4 text-indigo-500 shrink-0" />
-            <input
-              type="text"
-              value={changeTo}
-              onChange={(e) => setChangeTo(e.target.value)}
-              placeholder="To"
-              className="flex-1 min-w-[140px] rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold focus:outline-none focus:border-indigo-600"
-            />
-            <button
-              type="button"
-              onClick={handleAddChangeToRule}
-              className="px-2 py-0.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Add Change Rule
-            </button>
-          </div>
-
-          {changeToRules.length > 0 && (
-            <div className="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden">
-              {changeToRules.map((cr) => (
-                <div
-                  key={cr.id}
-                  className="px-4 py-2.5 bg-white flex flex-wrap items-center justify-between gap-2"
-                >
-                  <div className="flex items-center gap-2 text-xs">
-                    <span className="font-semibold bg-slate-100 text-slate-800 px-2.5 py-1 rounded-lg">
-                      {cr.from}
-                    </span>
-                    <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
-                    <span className="font-bold bg-indigo-50 text-indigo-800 px-2.5 py-1 rounded-lg">
-                      {cr.to}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => toggleChangeToRule(cr.id)}
-                      className={`px-1.5 py-1 rounded-lg text-[11px] font-semibold ${
-                        cr.enabled ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'
-                      }`}
-                    >
-                      {cr.enabled ? 'Active' : 'Paused'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => deleteChangeToRule(cr.id)}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                      title="Delete Change To rule"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
         </div>
           </div>
         )}

@@ -10,7 +10,18 @@ import {
   UserDictionaryStore,
 } from './userDictionary';
 
-export type SuggestionLang = 'en' | 'bn';
+import {
+  getBanglishQuickSuggestions,
+  normalizeBanglishKey,
+  transliterateBanglishToBengali,
+} from './banglishTransliterator';
+
+export type SuggestionLang = 'en' | 'bn' | 'banglish';
+type DictLang = 'en' | 'bn';
+
+function toDictLang(lang: SuggestionLang): DictLang {
+  return lang === 'en' ? 'en' : 'bn';
+}
 
 interface DbWordRow {
   word: string;
@@ -48,10 +59,11 @@ function ensureUserDictLoaded(): UserDictionaryStore {
 }
 
 export function getUserDictionaryWords(lang: SuggestionLang): string[] {
-  return ensureUserDictLoaded()[lang];
+  return ensureUserDictLoaded()[toDictLang(lang)];
 }
 
 export function isWordInDictionarySync(lang: SuggestionLang, rawWord: string): boolean {
+  if (lang === 'banglish') return true;
   const clean = sanitizeDictionaryCandidate(rawWord, lang);
   if (!clean) return true; // Do not prompt for ineligible tokens
   const targetLang = clean.lang;
@@ -94,7 +106,8 @@ export function isWordInDictionarySync(lang: SuggestionLang, rawWord: string): b
 }
 
 export function addUserDictionaryWord(lang: SuggestionLang, rawWord: string): boolean {
-  const clean = sanitizeDictionaryCandidate(rawWord, lang);
+  const dictLang = toDictLang(lang);
+  const clean = sanitizeDictionaryCandidate(rawWord, dictLang);
   if (!clean) return false;
   const targetLang = clean.lang;
 
@@ -181,7 +194,7 @@ export function importUserDictionaryData(payload: unknown): {
   let addedEn = 0;
   const nativeConn = getNativeImeConnection();
 
-  const ingest = (list: unknown, lang: SuggestionLang) => {
+  const ingest = (list: unknown, lang: DictLang) => {
     if (!Array.isArray(list)) return;
     for (const rawItem of list) {
       if (typeof rawItem !== 'string') continue;
@@ -224,18 +237,20 @@ function mergeUserWordsIntoSuggestions(
 ): string[] {
   const trimmed = typedWord.trim();
   if (!trimmed) return baseResults.slice(0, limit);
+  if (lang === 'banglish') return baseResults.slice(0, limit);
+  const dictLang = toDictLang(lang);
   const store = ensureUserDictLoaded();
-  const matched = filterUserDictionarySuggestions(store[lang], lang, trimmed);
+  const matched = filterUserDictionarySuggestions(store[dictLang], dictLang, trimmed);
   if (matched.length === 0) return baseResults.slice(0, limit);
 
   const out: string[] = [];
   const seen = new Set<string>();
-  const qKey = normalizeDictLookupKey(trimmed, lang);
+  const qKey = normalizeDictLookupKey(trimmed, dictLang);
 
   // Place exact user-word match first, then base results, then prefix user words
   const push = (w: string) => {
     const cased = applyTypedCase(w, trimmed, lang);
-    const key = normalizeDictLookupKey(cased, lang);
+    const key = normalizeDictLookupKey(cased, dictLang);
     if (key && !seen.has(key)) {
       seen.add(key);
       out.push(cased);
@@ -243,7 +258,7 @@ function mergeUserWordsIntoSuggestions(
   };
 
   for (const w of matched) {
-    if (normalizeDictLookupKey(w, lang) === qKey) {
+    if (normalizeDictLookupKey(w, dictLang) === qKey) {
       push(w);
     }
   }
@@ -294,7 +309,12 @@ export async function ensureSuggestionDbLoaded(lang: SuggestionLang): Promise<Da
   if (dbCache[lang]) return dbCache[lang]!;
   if (dbLoadPromises[lang]) return dbLoadPromises[lang]!;
 
-  const dbUrl = lang === 'bn' ? '/db/bengali.db' : '/db/English.db';
+  const dbUrl =
+    lang === 'bn'
+      ? '/db/bengali.db'
+      : lang === 'banglish'
+      ? '/db/banglish.db'
+      : '/db/English.db';
   dbLoadPromises[lang] = (async () => {
     try {
       const [SQL, res] = await Promise.all([getSqlRuntime(), fetch(dbUrl)]);
@@ -315,10 +335,12 @@ export async function ensureSuggestionDbLoaded(lang: SuggestionLang): Promise<Da
 export function preloadSuggestionDatabases(): void {
   if (typeof window === 'undefined') return;
   if (getNativeImeConnection()?.queryWordSuggestions) {
+    void ensureSuggestionDbLoaded('banglish');
     return;
   }
   void ensureSuggestionDbLoaded('en');
   void ensureSuggestionDbLoaded('bn');
+  void ensureSuggestionDbLoaded('banglish');
 }
 
 export function englishSkeleton(word: string): string {
@@ -459,10 +481,18 @@ function queryDatabaseDirect(
 
   // Guess Missing Letters is enabled strictly for English; Bengali uses direct prefix suggestions only.
   const effectiveGuessMissing = lang === 'en' && guessMissingLetters;
-  const q = lang === 'en' ? trimmed.toLowerCase() : normalizeBengaliQuery(trimmed);
+  const q =
+    lang === 'en' || lang === 'banglish'
+      ? trimmed.toLowerCase()
+      : normalizeBengaliQuery(trimmed);
   const qChars = Array.from(q);
   const qFirst = qChars[0] || '';
-  const qSkel = lang === 'en' ? englishSkeleton(q) : '';
+  const qSkel =
+    lang === 'en'
+      ? englishSkeleton(q)
+      : lang === 'banglish'
+      ? normalizeBanglishKey(q)
+      : '';
 
   const candidates = new Map<string, DbWordRow>();
 
@@ -495,6 +525,14 @@ function queryDatabaseDirect(
     );
   }
 
+  // 1b. Phonetic alternate key matching for Banglish (e.g., bhalo <-> valo, shomoy <-> somoy)
+  if (lang === 'banglish' && qSkel.length >= 2) {
+    addRowsFromStmt(
+      'SELECT word, word_lower, skeleton, freq FROM words WHERE skeleton >= ? AND skeleton < ? ORDER BY freq DESC, length(word_lower) ASC LIMIT 45',
+      [qSkel, `${qSkel}\uffff`]
+    );
+  }
+
   // 2. Guess Missing Letters (English only): Skeleton + First-Char Subsequence candidates
   if (effectiveGuessMissing && qChars.length >= 2) {
     if (qSkel.length >= 2) {
@@ -522,6 +560,19 @@ function queryDatabaseDirect(
       scored.push({ word: row.word, score });
       continue;
     }
+    if (lang === 'banglish' && qSkel.length >= 2) {
+      if (row.skeleton === qSkel) {
+        scored.push({ word: row.word, score: 4200 + row.freq });
+        continue;
+      }
+      if (row.skeleton.startsWith(qSkel)) {
+        scored.push({
+          word: row.word,
+          score: 2100 + row.freq - Math.max(0, row.skeleton.length - qSkel.length) * 10,
+        });
+        continue;
+      }
+    }
     if (effectiveGuessMissing && qChars.length >= 2) {
       const guessScore = scoreGuessMissing(qChars, wChars, qSkel, row, lang);
       if (guessScore > 0) {
@@ -534,23 +585,36 @@ function queryDatabaseDirect(
 
   const result: string[] = [];
   const seenOut = new Set<string>();
-  for (const item of scored) {
-    const cased = applyTypedCase(item.word, trimmed, lang);
+  const pushOut = (rawWord: string) => {
+    const cased = applyTypedCase(rawWord, trimmed, lang);
     const dedupKey = lang === 'en' ? cased.toLowerCase() : cased;
-    if (!seenOut.has(dedupKey)) {
+    if (cased && !seenOut.has(dedupKey)) {
       seenOut.add(dedupKey);
       result.push(cased);
-      if (result.length >= limit) break;
+    }
+  };
+  for (const item of scored) {
+    pushOut(item.word);
+    if (result.length >= limit) break;
+  }
+
+  // Always include curated exact match or algorithmic transliteration fallback for Banglish
+  if (lang === 'banglish') {
+    const quick = getBanglishQuickSuggestions(trimmed, 4);
+    for (const qWord of quick) {
+      if (result.length >= limit && result.length >= 2) break;
+      pushOut(qWord);
+    }
+    const live = transliterateBanglishToBengali(trimmed);
+    if (live && result.length < limit) {
+      pushOut(live);
     }
   }
 
   if (result.length < 4 && candidates.size > 0 && qChars.length <= 2) {
     for (const row of candidates.values()) {
-      const cased = applyTypedCase(row.word, trimmed, lang);
-      const dedupKey = lang === 'en' ? cased.toLowerCase() : cased;
-      if (!seenOut.has(dedupKey) && row.wordLower.startsWith(q)) {
-        seenOut.add(dedupKey);
-        result.push(cased);
+      if (row.wordLower.startsWith(q)) {
+        pushOut(row.word);
         if (result.length >= limit) break;
       }
     }
@@ -590,8 +654,8 @@ export function queryWordSuggestionsSync(
     return res;
   };
 
-  // 1. Prefer native Android SQLite database query inside IME WebView
-  if (nativeConn?.queryWordSuggestions) {
+  // 1. Prefer native Android SQLite database query inside IME WebView (except Banglish which uses banglish.db)
+  if (lang !== 'banglish' && nativeConn?.queryWordSuggestions) {
     try {
       const raw = nativeConn.queryWordSuggestions(lang, typedWord, effectiveGuessMissing, limit);
       if (raw) {
@@ -619,6 +683,9 @@ export function queryWordSuggestionsSync(
   }
 
   // 3. Instant warm startup fallback while .db initializes (~40ms)
+  if (lang === 'banglish') {
+    return writeCache(getBanglishQuickSuggestions(typedWord, limit));
+  }
   const quickPool = lang === 'bn' ? BENGALI_QUICK_FALLBACK : ENGLISH_QUICK_FALLBACK;
   const trimmed = typedWord.trim();
   if (!trimmed) return writeCache(quickPool.slice(0, limit));

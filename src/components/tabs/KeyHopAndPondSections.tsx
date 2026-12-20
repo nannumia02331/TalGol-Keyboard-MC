@@ -263,6 +263,8 @@ export const SpacebarAquariumSection: React.FC<SpacebarAquariumSectionProps> = m
         speed: 'fast',
         size: cfg.size,
         fishPalette: targetPreset.fishPalettes[0],
+        fishPalettes: targetPreset.fishPalettes,
+        together: Boolean(cfg.together),
       });
     };
 
@@ -443,6 +445,31 @@ export const SpacebarAquariumSection: React.FC<SpacebarAquariumSectionProps> = m
               <span
                 className={`absolute top-1 left-1 w-4 h-4 rounded-full bg-white shadow transition-transform ${
                   cfg.jumpOnSpace ? 'translate-x-4' : 'translate-x-0'
+                }`}
+              />
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-200/80">
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-slate-800">Together</div>
+              <div className="text-[10.5px] text-slate-500 leading-snug">
+                এক Key থেকে আরেক Key-তে না গিয়ে Spacebar থেকে টাইপ করা প্রতিটি Key-তে একযোগে একই সময়ে লাফ দেবে।
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={Boolean(cfg.together)}
+              data-testid="spacebar-aquarium-together-toggle"
+              onClick={() => update({ together: !cfg.together })}
+              className={`relative w-10 h-6 rounded-full transition-colors shrink-0 ${
+                cfg.together ? 'bg-cyan-600' : 'bg-slate-300'
+              }`}
+            >
+              <span
+                className={`absolute top-1 left-1 w-4 h-4 rounded-full bg-white shadow transition-transform ${
+                  cfg.together ? 'translate-x-4' : 'translate-x-0'
                 }`}
               />
             </button>

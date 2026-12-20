@@ -236,6 +236,9 @@ export interface KeyboardLayout {
   subCategory?: LayoutSubCategory;
   languageTag?: 'bn' | 'en' | 'universal';
   inputMode?: 'normal' | 'phonetic';
+  transliterationMode?: 'banglish';
+  keyModifyingRules?: string;
+  replacingModule?: import('../utils/layoutRules').LayoutReplacingModule;
   isBuiltIn?: boolean;
   fontFamily?: string;
   customFontId?: string;

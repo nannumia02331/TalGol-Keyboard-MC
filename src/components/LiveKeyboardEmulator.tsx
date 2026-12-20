@@ -166,6 +166,10 @@ import {
   SuggestionLang,
 } from '../utils/wordSuggestionEngine';
 import {
+  applyLayoutKeyModifyingRules,
+  applyLayoutReplacingModule,
+} from '../utils/layoutRules';
+import {
   BuddyFunctionalReaction,
   BuddyIdleSubState,
   DeskBuddyRenderer,
@@ -726,7 +730,7 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
     word: string;
     lang: SuggestionLang;
   } | null>(null);
-  const resolvedLayoutLangRef = useRef<SuggestionLang>('en');
+  const resolvedLayoutLangRef = useRef<'bn' | 'en'>('en');
   const [melodyPulse, setMelodyPulse] = useState<{ count: number; nonce: number } | null>(null);
   const melodyPulseTimerRef = useRef<number | null>(null);
   const pressedWordKeysRef = useRef<KeyHopPoint[]>([]);
@@ -1122,15 +1126,25 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
     setPendingAddWord((curr) => (curr ? null : curr));
   }, []);
 
-  const checkUnknownWordOnSpace = useCallback((beforeText: string): boolean => {
-    const candidate = extractTrailingWordCandidate(beforeText, resolvedLayoutLangRef.current);
-    if (candidate && !isWordInDictionarySync(candidate.lang, candidate.word)) {
-      setPendingAddWord(candidate);
-      return true;
-    }
-    setPendingAddWord((curr) => (curr ? null : curr));
-    return false;
-  }, []);
+  const checkUnknownWordOnSpace = useCallback(
+    (beforeText: string): boolean => {
+      if (
+        activeLayout.transliterationMode === 'banglish' ||
+        activeLayout.id === 'layout-bn-banglish'
+      ) {
+        setPendingAddWord((curr) => (curr ? null : curr));
+        return false;
+      }
+      const candidate = extractTrailingWordCandidate(beforeText, resolvedLayoutLangRef.current);
+      if (candidate && !isWordInDictionarySync(candidate.lang, candidate.word)) {
+        setPendingAddWord(candidate);
+        return true;
+      }
+      setPendingAddWord((curr) => (curr ? null : curr));
+      return false;
+    },
+    [activeLayout.id, activeLayout.transliterationMode]
+  );
 
   const triggerSpacebarHopEffects = useCallback(
     (beforeText: string) => {
@@ -1211,6 +1225,8 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
           speed: 'fast',
           size: pondCfg.size,
           fishPalette: pondPreset.fishPalettes[hopRunSeqRef.current % pondPreset.fishPalettes.length],
+          fishPalettes: pondPreset.fishPalettes,
+          together: Boolean(pondCfg.together),
         });
         if (pondClearTimerRef.current) window.clearTimeout(pondClearTimerRef.current);
         pondClearTimerRef.current = window.setTimeout(() => {
@@ -1678,11 +1694,34 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
           { start: selStart, end: selStart + str.length, value: str },
         ]);
       } else {
-        // Apply multi-character key rules
+        // Apply multi-character key rules + per-layout Key Modifying Rules + Replacing Module
         const ruled = applyCombinationRules(combined, nextCursor);
         if (ruled.text !== combined) {
           finalText = ruled.text;
           nextCursor = ruled.cursor;
+        }
+        if (activeLayout.keyModifyingRules) {
+          const modified = applyLayoutKeyModifyingRules(
+            finalText,
+            nextCursor,
+            activeLayout.keyModifyingRules
+          );
+          if (modified.text !== finalText) {
+            finalText = modified.text;
+            nextCursor = modified.cursor;
+          }
+        }
+        if (activeLayout.replacingModule) {
+          const replaced = applyLayoutReplacingModule(
+            finalText,
+            nextCursor,
+            activeLayout.replacingModule,
+            str
+          );
+          if (replaced.text !== finalText) {
+            finalText = replaced.text;
+            nextCursor = replaced.cursor;
+          }
         }
         setVoiceRanges((prev) =>
           reconcileVoiceRanges(prev, selStart, selEnd, finalText.length - rawBefore.length - rawAfter.length)
@@ -1729,6 +1768,8 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
       commitTextChange(finalText, nextCursor);
     },
     [
+      activeLayout.keyModifyingRules,
+      activeLayout.replacingModule,
       applyCombinationRules,
       commitTextChange,
       imeOnlyMode,
@@ -2153,6 +2194,20 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
               : textRef.current.slice(0, cursorRef.current);
           triggerSpacebarWordMelody(beforeText);
           triggerSpacebarHopEffects(beforeText);
+          const isBanglishActive =
+            activeLayout.transliterationMode === 'banglish' ||
+            activeLayout.id === 'layout-bn-banglish';
+          if (isBanglishActive) {
+            const m = beforeText.match(/([a-zA-Z]+)$/);
+            if (m && m[1]) {
+              const converted = queryWordSuggestionsSync('banglish', m[1], false, 1)[0];
+              if (converted && converted !== m[1]) {
+                clearPendingAddWord();
+                insertStringAtCursor(converted + ' ', m[1].length);
+                break;
+              }
+            }
+          }
           if (state.settings.showSuggestionBar && activeSubPanel === 'none' && activeLayout.category !== 'calculator') {
             checkUnknownWordOnSpace(beforeText);
           } else {
@@ -2842,6 +2897,24 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
         if (spaceOutput === null && key.behavior) {
           const ctxSpace = resolveContextualKeyOutput(key, beforeText, activeLayout.charClasses, 1, false);
           spaceOutput = ctxSpace ? ctxSpace.output : null;
+        }
+        const isBanglishActive =
+          activeLayout.transliterationMode === 'banglish' ||
+          activeLayout.id === 'layout-bn-banglish';
+        if (isBanglishActive && (spaceOutput === null || spaceOutput === ' ')) {
+          const m = beforeText.match(/([a-zA-Z]+)$/);
+          if (m && m[1]) {
+            const converted = queryWordSuggestionsSync('banglish', m[1], false, 1)[0];
+            if (converted && converted !== m[1]) {
+              clearPendingAddWord();
+              triggerSpacebarHopEffects(beforeText);
+              insertStringAtCursor(converted + ' ', m[1].length);
+              if (state.settings.showSuggestionBar && !isListening && activeSubPanel === 'none') {
+                setToolsVisible(true);
+              }
+              return;
+            }
+          }
         }
         const shouldPromptAddWord =
           state.settings.showSuggestionBar &&
@@ -3636,6 +3709,10 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
     setPopupKey(null);
   };
 
+  const isBanglishLayout =
+    activeLayout.transliterationMode === 'banglish' ||
+    activeLayout.id === 'layout-bn-banglish';
+
   const resolvedLayoutLang: 'bn' | 'en' = useMemo(() => {
     if (activeLayout.languageTag === 'bn') return 'bn';
     if (activeLayout.languageTag === 'en') return 'en';
@@ -3645,6 +3722,10 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
     return hasBangla ? 'bn' : 'en';
   }, [activeLayout]);
   resolvedLayoutLangRef.current = resolvedLayoutLang;
+
+  const suggestionQueryLang: SuggestionLang = isBanglishLayout
+    ? 'banglish'
+    : resolvedLayoutLang;
 
   const currentTypedWord = useMemo(() => {
     if (activeSubPanel !== 'none' || activeLayout.category === 'calculator') {
@@ -3664,14 +3745,14 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
   const suggestions = useMemo(() => {
     void dbReadyTick;
     return queryWordSuggestionsSync(
-      resolvedLayoutLang,
+      suggestionQueryLang,
       currentTypedWord,
-      resolvedLayoutLang === 'en' && state.settings.guessMissingLetters !== false,
+      suggestionQueryLang === 'en' && state.settings.guessMissingLetters !== false,
       12
     );
   }, [
     dbReadyTick,
-    resolvedLayoutLang,
+    suggestionQueryLang,
     currentTypedWord,
     state.settings.guessMissingLetters,
   ]);
