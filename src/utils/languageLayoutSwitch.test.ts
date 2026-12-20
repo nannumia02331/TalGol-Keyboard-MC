@@ -6,8 +6,10 @@ import {
   getNextLanguageLayout,
   getSwitchableLanguageLayouts,
   isMainLanguageLayout,
+  isOtherSpacebarSwipeMode,
   resolvePreferredMainLayoutId,
   resolveSpacebarSwipeAction,
+  spacebarActionToLongPressAction,
   switchWithinLayoutCategory,
 } from './languageLayoutSwitch';
 
@@ -166,5 +168,37 @@ describe('languageLayoutSwitch', () => {
       resolveSpacebarSwipeAction({ spacebarLongPressSwipeAction: 'cursor' }, true, 'left'),
       'cursor'
     );
+
+    // Other mode with arbitrary LongPressAction per direction
+    assert.equal(isOtherSpacebarSwipeMode('cursor'), false);
+    assert.equal(isOtherSpacebarSwipeMode('other'), true);
+    assert.equal(isOtherSpacebarSwipeMode('change_language'), true);
+    assert.equal(spacebarActionToLongPressAction('cursor'), 'None');
+    assert.equal(spacebarActionToLongPressAction('change_language'), 'SWITCH_NEXT_LANG');
+    assert.equal(spacebarActionToLongPressAction('Open Clipboard'), 'Open Clipboard');
+    assert.equal(
+      resolveSpacebarSwipeAction(
+        {
+          spacebarSwipeAction: 'other',
+          spacebarSwipeLeftAction: 'Undo',
+          spacebarSwipeRightAction: 'Redo',
+        },
+        false,
+        'left'
+      ),
+      'Undo'
+    );
+    assert.equal(
+      resolveSpacebarSwipeAction(
+        {
+          spacebarLongPressSwipeAction: 'other',
+          spacebarLongPressSwipeRightAction: 'Open emoji',
+        },
+        true,
+        'right'
+      ),
+      'Open emoji'
+    );
   });
 });
+

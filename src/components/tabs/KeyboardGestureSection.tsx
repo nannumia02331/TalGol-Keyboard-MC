@@ -16,10 +16,11 @@ import {
   KeyGestureBinding,
   KeyGestureSlot,
   KeyboardKey,
-  LONG_PRESS_ACTIONS,
   LongPressAction,
   TalGolState,
 } from '../../types/keyboard';
+import { formatLongPressActionLabel } from '../../data/functionKeyCatalog';
+import { ThematicLongPressActionPicker } from '../ui/ThematicLongPressActionPicker';
 
 interface KeyboardGestureSectionProps {
   state: TalGolState;
@@ -82,30 +83,6 @@ const DIRECTION_META: Array<{
     inputClass: 'border-amber-200 focus:border-amber-500',
   },
 ];
-
-const ACTION_LABELS: Partial<Record<LongPressAction, string>> = {
-  'Delete next word': 'Delete next word',
-  'Delete prev word': 'Delete prev word',
-  'Word left': 'Word left',
-  'Word right': 'Word right',
-  Copy: 'Copy',
-  Cut: 'Cut',
-  Paste: 'Paste',
-  'Copy all': 'Copy all',
-  'Select all': 'Select all',
-  'delete all': 'Delete all',
-  'Forward delete': 'Forward delete',
-  Undo: 'Undo',
-  Redo: 'Redo',
-  'Open Clipboard': 'Open Clipboard',
-  'Open emoji': 'Open Emoji',
-  'Voice input': 'Voice Input',
-  'Hide keyboard': 'Hide Keyboard',
-};
-
-function formatActionLabel(act: LongPressAction): string {
-  return ACTION_LABELS[act] ?? act;
-}
 
 function hasAnyGestureSlot(b?: KeyGestureBinding): boolean {
   if (!b) return false;
@@ -377,19 +354,14 @@ export const KeyboardGestureSection: React.FC<KeyboardGestureSectionProps> = ({
                             <span className={`font-normal ${subtitleClass}`}>· {subtitle}</span>
                           </div>
 
-                          <select
+                          <ThematicLongPressActionPicker
                             value={slot.action}
-                            onChange={(e) =>
-                              updateSlot(dir, { action: e.target.value as LongPressAction })
-                            }
-                            className={`w-full rounded-lg border bg-white px-2.5 py-2 text-xs font-medium text-slate-800 focus:outline-none ${inputClass}`}
-                          >
-                            {LONG_PRESS_ACTIONS.map((act) => (
-                              <option key={act} value={act}>
-                                {formatActionLabel(act)}
-                              </option>
-                            ))}
-                          </select>
+                            compact
+                            testId={`gesture-action-picker-${dir}`}
+                            listTestId={`gesture-action-list-${dir}`}
+                            title={`${title} · Long Press Action List`}
+                            onChange={(act) => updateSlot(dir, { action: act })}
+                          />
 
                           {slot.action === 'None' && (
                             <input
@@ -422,7 +394,7 @@ export const KeyboardGestureSection: React.FC<KeyboardGestureSectionProps> = ({
                         if (!sl) return null;
                         const label =
                           sl.action && sl.action !== 'None'
-                            ? sl.action
+                            ? formatLongPressActionLabel(sl.action)
                             : sl.customText?.trim()
                             ? `Text: "${sl.customText}"`
                             : null;

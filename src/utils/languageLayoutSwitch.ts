@@ -1,4 +1,5 @@
-import type { KeyboardLayout } from '../types/keyboard';
+import { LONG_PRESS_ACTIONS } from '../types/keyboard';
+import type { KeyboardLayout, LongPressAction } from '../types/keyboard';
 
 export const LAST_LANGUAGE_LAYOUT_STORAGE_KEY = 'talgol_last_language_layout_id_v1';
 
@@ -256,15 +257,32 @@ export function switchWithinLayoutCategory<T extends DefaultLayoutsMap>(
   };
 }
 
-export type SpacebarSwipeActionType = 'cursor' | 'change_language';
+
+export type SpacebarSwipeMode = 'cursor' | 'other' | 'change_language';
+export type SpacebarSwipeActionType = 'cursor' | 'change_language' | LongPressAction;
 
 export interface SpacebarSwipeDirectionSettings {
-  spacebarSwipeAction?: SpacebarSwipeActionType;
+  spacebarSwipeAction?: SpacebarSwipeMode;
   spacebarSwipeLeftAction?: SpacebarSwipeActionType;
   spacebarSwipeRightAction?: SpacebarSwipeActionType;
-  spacebarLongPressSwipeAction?: SpacebarSwipeActionType;
+  spacebarLongPressSwipeAction?: SpacebarSwipeMode;
   spacebarLongPressSwipeLeftAction?: SpacebarSwipeActionType;
   spacebarLongPressSwipeRightAction?: SpacebarSwipeActionType;
+}
+
+export function isOtherSpacebarSwipeMode(mode?: SpacebarSwipeMode): boolean {
+  return mode === 'other' || mode === 'change_language';
+}
+
+export function spacebarActionToLongPressAction(
+  action?: SpacebarSwipeActionType
+): LongPressAction {
+  if (!action || action === 'cursor') return 'None';
+  if (action === 'change_language') return 'SWITCH_NEXT_LANG';
+  if ((LONG_PRESS_ACTIONS as readonly string[]).includes(action)) {
+    return action as LongPressAction;
+  }
+  return 'None';
 }
 
 export function resolveSpacebarSwipeAction(
@@ -273,14 +291,25 @@ export function resolveSpacebarSwipeAction(
   direction: 'left' | 'right'
 ): SpacebarSwipeActionType {
   if (isLongPress) {
-    const fallback = settings.spacebarLongPressSwipeAction ?? 'change_language';
+    const rawMode = settings.spacebarLongPressSwipeAction ?? 'other';
+    const fallback: SpacebarSwipeActionType =
+      rawMode === 'cursor'
+        ? 'cursor'
+        : rawMode === 'change_language'
+        ? 'change_language'
+        : 'SWITCH_NEXT_LANG';
     return direction === 'left'
       ? settings.spacebarLongPressSwipeLeftAction ?? fallback
       : settings.spacebarLongPressSwipeRightAction ?? fallback;
   }
-  const fallback = settings.spacebarSwipeAction ?? 'cursor';
+  const rawMode = settings.spacebarSwipeAction ?? 'cursor';
+  const fallback: SpacebarSwipeActionType =
+    rawMode === 'cursor'
+      ? 'cursor'
+      : rawMode === 'change_language'
+      ? 'change_language'
+      : 'SWITCH_NEXT_LANG';
   return direction === 'left'
     ? settings.spacebarSwipeLeftAction ?? fallback
     : settings.spacebarSwipeRightAction ?? fallback;
 }
-

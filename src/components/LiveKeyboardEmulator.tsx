@@ -138,6 +138,7 @@ import {
   saveLastLanguageLayoutId,
   switchWithinLayoutCategory,
 } from '../utils/languageLayoutSwitch';
+import { formatLongPressActionLabel } from '../data/functionKeyCatalog';
 import {
   buildSamplePreviewPoints,
   getSpacebarAquariumPreset,
@@ -3485,7 +3486,7 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
           );
           g.spaceSwiped = true;
           g.lastStepX = e.clientX;
-          if (activeAction === 'change_language') {
+          if (activeAction === 'change_language' || activeAction === 'SWITCH_NEXT_LANG') {
             g.longPressSwipeUsed = true;
             const nextLayout = getNextLanguageLayout(state.layouts, activeLayout.id, {
               savedLastLangId: lastLanguageLayoutIdRef.current || loadLastLanguageLayoutId(),
@@ -3503,10 +3504,20 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
               showToast(`Switched to ${nextLayout.name}`);
             }
             setPopupKey({ id: key.id, label: '🌐 ভাষা বদল' });
-          } else {
+          } else if (activeAction === 'cursor') {
             const stepDir: -1 | 1 = dx > 0 ? 1 : -1;
             moveCursorByStep(stepDir);
             setPopupKey({ id: key.id, label: stepDir > 0 ? 'Cursor →' : '← Cursor' });
+          } else if (activeAction !== 'None') {
+            g.longPressSwipeUsed = true;
+            executeAction(activeAction as LongPressAction);
+            const arrow = swipeDir === 'left' ? '←' : '→';
+            setPopupKey({
+              id: key.id,
+              label: `${arrow} ${formatLongPressActionLabel(activeAction as LongPressAction)}`,
+            });
+          } else {
+            g.longPressSwipeUsed = true;
           }
           return;
         }

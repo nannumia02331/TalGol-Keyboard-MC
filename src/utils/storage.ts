@@ -166,11 +166,15 @@ export function mergeWithDefaults(partial: Partial<TalGolState>): TalGolState {
         partial.settings?.spacebarSwipeAction ?? INITIAL_TALGOL_STATE.settings.spacebarSwipeAction,
       spacebarSwipeLeftAction:
         partial.settings?.spacebarSwipeLeftAction ??
-        partial.settings?.spacebarSwipeAction ??
+        (partial.settings?.spacebarSwipeAction === 'other'
+          ? 'SWITCH_NEXT_LANG'
+          : partial.settings?.spacebarSwipeAction) ??
         INITIAL_TALGOL_STATE.settings.spacebarSwipeLeftAction,
       spacebarSwipeRightAction:
         partial.settings?.spacebarSwipeRightAction ??
-        partial.settings?.spacebarSwipeAction ??
+        (partial.settings?.spacebarSwipeAction === 'other'
+          ? 'SWITCH_NEXT_LANG'
+          : partial.settings?.spacebarSwipeAction) ??
         INITIAL_TALGOL_STATE.settings.spacebarSwipeRightAction,
       spacebarLongPressSwipeEnabled:
         partial.settings?.spacebarLongPressSwipeEnabled ??
@@ -180,11 +184,15 @@ export function mergeWithDefaults(partial: Partial<TalGolState>): TalGolState {
         INITIAL_TALGOL_STATE.settings.spacebarLongPressSwipeAction,
       spacebarLongPressSwipeLeftAction:
         partial.settings?.spacebarLongPressSwipeLeftAction ??
-        partial.settings?.spacebarLongPressSwipeAction ??
+        (partial.settings?.spacebarLongPressSwipeAction === 'other'
+          ? 'SWITCH_NEXT_LANG'
+          : partial.settings?.spacebarLongPressSwipeAction) ??
         INITIAL_TALGOL_STATE.settings.spacebarLongPressSwipeLeftAction,
       spacebarLongPressSwipeRightAction:
         partial.settings?.spacebarLongPressSwipeRightAction ??
-        partial.settings?.spacebarLongPressSwipeAction ??
+        (partial.settings?.spacebarLongPressSwipeAction === 'other'
+          ? 'SWITCH_NEXT_LANG'
+          : partial.settings?.spacebarLongPressSwipeAction) ??
         INITIAL_TALGOL_STATE.settings.spacebarLongPressSwipeRightAction,
       deskBarCursorGestureEnabled:
         partial.settings?.deskBarCursorGestureEnabled ??
