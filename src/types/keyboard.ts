@@ -260,6 +260,7 @@ export interface KeyRuleSettings {
   doublePressDelayMs: number;
   tripleTapTimeoutMs: number;
   longPressDelayMs: number;
+  repeatKeyDelayMs?: number;
   doubleTapShiftCapsLock: boolean;
   repeatBackspaceHold: boolean;
 }
@@ -1452,6 +1453,8 @@ export interface AppSettings {
   defaultLayouts: DefaultLayoutAssignments;
   deletedLayoutIds?: string[];
   layoutThemeMap?: Record<string, string>;
+  showLayoutIndicator?: boolean;
+  layoutIndicatorColors?: Record<string, string>;
   aiVoiceHub?: import('../utils/aiVoiceHub').AiVoiceHubConfig;
 }
 

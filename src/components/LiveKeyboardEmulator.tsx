@@ -13,6 +13,7 @@ import {
   Globe,
   Grid,
   GripHorizontal,
+  GripVertical,
   Hash,
   Keyboard as KeyboardIcon,
   LayoutGrid,
@@ -131,8 +132,11 @@ import {
 import { extractTrailingTypedWordForMelody } from '../utils/spacebarMelody';
 import {
   getNextLanguageLayout,
+  isBengaliIndicatorLayout,
   isMainLanguageLayout,
   loadLastLanguageLayoutId,
+  reorderLayoutsByIds,
+  resolveLayoutIndicatorColor,
   resolvePreferredMainLayoutId,
   resolveSpacebarSwipeAction,
   saveLastLanguageLayoutId,
@@ -569,6 +573,10 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
   const [cursor, setCursor] = useState(imeOnlyMode ? 0 : 'TalGol বাংলা '.length);
   const [selectionAnchor, setSelectionAnchor] = useState<number | null>(null);
   const [selectionMode, setSelectionMode] = useState(false);
+  const [draggedLayoutId, setDraggedLayoutId] = useState<string | null>(null);
+  const [dragOverLayoutId, setDragOverLayoutId] = useState<string | null>(null);
+  const layoutDragMovedRef = useRef(false);
+  const layoutDragStartRef = useRef<{ id: string; x: number; y: number } | null>(null);
   const [undoStack, setUndoStack] = useState<string[]>([]);
   const [redoStack, setRedoStack] = useState<string[]>([]);
   const [clipboard, setClipboard] = useState<string[]>(() => {
@@ -3560,12 +3568,13 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
     }
 
     if (key.role === 'backspace' && (state.ruleSettings.repeatBackspaceHold || key.longPressRepeat)) {
+      const repeatMs = Math.max(20, Math.min(400, state.ruleSettings.repeatKeyDelayMs ?? 78));
       longPressTimerRef.current = window.setTimeout(() => {
         longPressTriggeredRef.current = true;
         backspaceRepeatRef.current = window.setInterval(() => {
           deleteOneChar(false);
           playKeySound(effectiveSound, state.customSounds, key.id, activeTheme.keyStyle.tapSoundId);
-        }, 78);
+        }, repeatMs);
       }, state.ruleSettings.longPressDelayMs);
       return;
     }
@@ -3597,9 +3606,10 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
         };
         triggerOnce();
         if (key.longPressRepeat) {
+          const repeatMs = Math.max(20, Math.min(400, state.ruleSettings.repeatKeyDelayMs ?? 78));
           backspaceRepeatRef.current = window.setInterval(() => {
             triggerOnce();
-          }, 90);
+          }, repeatMs);
         }
         setPopupKey(null);
       }, state.ruleSettings.longPressDelayMs);
@@ -7612,46 +7622,151 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                     )}
 
                     {activeSubPanel === 'layout_picker' && (
-                      <div className="grid grid-cols-2 gap-2 pb-1">
-                        {state.layouts.map((lay) => {
-                          const isCurrent = lay.id === activeLayout.id;
-                          return (
-                            <button
-                              key={lay.id}
-                              type="button"
-                              onClick={() => {
-                                if (isMainLanguageLayout(lay)) {
-                                  lastLanguageLayoutIdRef.current = lay.id;
-                                  saveLastLanguageLayoutId(lay.id);
-                                }
-                                setCurrentLayoutId(lay.id);
-                                onChangeActivePreviewLayout?.(lay.id);
-                                setActiveSubPanel('none');
-                              }}
-                              style={
-                                isCurrent
-                                  ? {
-                                      backgroundColor: activeTheme.accentColor,
-                                      color: activeAccentText,
-                                      borderRadius: `${panelRadius}px`,
-                                      border: `1.5px solid ${activeTheme.accentColor}`,
-                                      boxShadow: cardShadow,
+                      <div className="space-y-1.5 pb-1">
+                        <div className="text-[10px] opacity-65 px-0.5 flex items-center justify-between">
+                          <span>ড্র্যাগ বা সোয়াইপ করে লেআউট সাজান</span>
+                          {draggedLayoutId && (
+                            <span className="font-bold opacity-100">সরিয়ে ছেড়ে দিন…</span>
+                          )}
+                        </div>
+                        <div
+                          data-testid="layout-picker-grid"
+                          className="grid grid-cols-2 gap-2 select-none"
+                        >
+                          {state.layouts.map((lay) => {
+                            const isCurrent = lay.id === activeLayout.id;
+                            const isDragging = draggedLayoutId === lay.id;
+                            const isDragTarget =
+                              dragOverLayoutId === lay.id && draggedLayoutId !== lay.id;
+                            const indicatorColor =
+                              state.settings.showLayoutIndicator !== false &&
+                              isBengaliIndicatorLayout(lay)
+                                ? resolveLayoutIndicatorColor(
+                                    lay,
+                                    state.settings.layoutIndicatorColors,
+                                    state.layouts
+                                  )
+                                : null;
+                            return (
+                              <button
+                                key={lay.id}
+                                type="button"
+                                data-layout-picker-id={lay.id}
+                                data-testid={`layout-picker-item-${lay.id}`}
+                                onPointerDown={(e) => {
+                                  if (e.button !== 0 && e.pointerType === 'mouse') return;
+                                  layoutDragMovedRef.current = false;
+                                  layoutDragStartRef.current = {
+                                    id: lay.id,
+                                    x: e.clientX,
+                                    y: e.clientY,
+                                  };
+                                  setDraggedLayoutId(lay.id);
+                                  setDragOverLayoutId(lay.id);
+                                  try {
+                                    e.currentTarget.setPointerCapture(e.pointerId);
+                                  } catch {
+                                    // ignore capture errors
+                                  }
+                                }}
+                                onPointerMove={(e) => {
+                                  const start = layoutDragStartRef.current;
+                                  if (!start || start.id !== lay.id) return;
+                                  const dist = Math.hypot(e.clientX - start.x, e.clientY - start.y);
+                                  if (dist > 8) {
+                                    layoutDragMovedRef.current = true;
+                                  }
+                                  if (!layoutDragMovedRef.current) return;
+                                  const hit = document.elementFromPoint(e.clientX, e.clientY);
+                                  const targetEl = hit?.closest('[data-layout-picker-id]') as HTMLElement | null;
+                                  const targetId = targetEl?.dataset.layoutPickerId ?? null;
+                                  if (targetId && targetId !== dragOverLayoutId) {
+                                    setDragOverLayoutId(targetId);
+                                  }
+                                }}
+                                onPointerUp={(e) => {
+                                  const start = layoutDragStartRef.current;
+                                  const moved = layoutDragMovedRef.current;
+                                  let dropId = dragOverLayoutId;
+                                  if (start && moved) {
+                                    const hit = document.elementFromPoint(e.clientX, e.clientY);
+                                    const targetEl = hit?.closest('[data-layout-picker-id]') as HTMLElement | null;
+                                    if (targetEl?.dataset.layoutPickerId) {
+                                      dropId = targetEl.dataset.layoutPickerId;
                                     }
-                                  : themedCardStyle
-                              }
-                              className="px-3 py-2.5 text-left text-xs font-semibold hover:brightness-105 active:scale-[0.98] transition-transform"
-                            >
-                              <div className="flex items-center justify-between gap-1.5">
-                                <span className="truncate">{lay.name}</span>
-                                {isCurrent && <Check className="w-3.5 h-3.5 shrink-0" />}
-                              </div>
-                              <div className="text-[10px] opacity-75 capitalize mt-0.5">
-                                {lay.category}
-                                {lay.languageTag ? ` · ${lay.languageTag.toUpperCase()}` : ''}
-                              </div>
-                            </button>
-                          );
-                        })}
+                                    if (dropId && dropId !== start.id) {
+                                      onUpdateState((prev) => ({
+                                        ...prev,
+                                        layouts: reorderLayoutsByIds(prev.layouts, start.id, dropId!),
+                                      }));
+                                    }
+                                  }
+                                  try {
+                                    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                                      e.currentTarget.releasePointerCapture(e.pointerId);
+                                    }
+                                  } catch {
+                                    // ignore
+                                  }
+                                  layoutDragStartRef.current = null;
+                                  setDraggedLayoutId(null);
+                                  setDragOverLayoutId(null);
+                                }}
+                                onPointerCancel={() => {
+                                  layoutDragStartRef.current = null;
+                                  layoutDragMovedRef.current = false;
+                                  setDraggedLayoutId(null);
+                                  setDragOverLayoutId(null);
+                                }}
+                                onClick={() => {
+                                  if (layoutDragMovedRef.current) {
+                                    layoutDragMovedRef.current = false;
+                                    return;
+                                  }
+                                  if (isMainLanguageLayout(lay)) {
+                                    lastLanguageLayoutIdRef.current = lay.id;
+                                    saveLastLanguageLayoutId(lay.id);
+                                  }
+                                  setCurrentLayoutId(lay.id);
+                                  onChangeActivePreviewLayout?.(lay.id);
+                                  setActiveSubPanel('none');
+                                }}
+                                style={
+                                  isCurrent
+                                    ? {
+                                        backgroundColor: activeTheme.accentColor,
+                                        color: activeAccentText,
+                                        borderRadius: `${panelRadius}px`,
+                                        border: `1.5px solid ${activeTheme.accentColor}`,
+                                        boxShadow: cardShadow,
+                                      }
+                                    : themedCardStyle
+                                }
+                                className={`relative touch-none px-2.5 py-2.5 text-left text-xs font-semibold hover:brightness-105 transition-all cursor-grab active:cursor-grabbing ${
+                                  isDragging ? 'opacity-65 scale-[0.97]' : ''
+                                } ${isDragTarget ? 'ring-2 ring-emerald-400 scale-[1.02]' : ''}`}
+                              >
+                                <div className="flex items-center justify-between gap-1">
+                                  <div className="flex items-center gap-1 min-w-0">
+                                    <GripVertical className="w-3.5 h-3.5 shrink-0 opacity-50" />
+                                    {indicatorColor && (
+                                      <span
+                                        className="w-2 h-2 rounded-full shrink-0 ring-1 ring-white/80"
+                                        style={{ backgroundColor: indicatorColor }}
+                                      />
+                                    )}
+                                    <span className="truncate">{lay.name}</span>
+                                  </div>
+                                  {isCurrent && <Check className="w-3.5 h-3.5 shrink-0" />}
+                                </div>
+                                <div className="text-[10px] opacity-75 capitalize mt-0.5 pl-4">
+                                  {lay.category}
+                                  {lay.languageTag ? ` · ${lay.languageTag.toUpperCase()}` : ''}
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
                     )}
 
@@ -8448,6 +8563,28 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                                 }}
                               />
                             )}
+
+                          {/* Language & Layout Indicator dot on Bengali Spacebar top-right corner */}
+                          {key.role === 'space' &&
+                            state.settings.showLayoutIndicator !== false &&
+                            isBengaliIndicatorLayout(activeLayout) && (() => {
+                              const dotColor = resolveLayoutIndicatorColor(
+                                activeLayout,
+                                state.settings.layoutIndicatorColors,
+                                state.layouts
+                              );
+                              return (
+                                <span
+                                  data-testid="spacebar-layout-indicator-dot"
+                                  aria-label={`${activeLayout.name} active indicator`}
+                                  className="absolute top-1 right-1.5 w-2 h-2 rounded-full pointer-events-none z-20 ring-1 ring-white/90"
+                                  style={{
+                                    backgroundColor: dotColor,
+                                    boxShadow: `0 0 5px ${dotColor}`,
+                                  }}
+                                />
+                              );
+                            })()}
 
                           {/* Subtle Gesture Indicator Dot */}
                           {hasAnyKeyGesture(key) && (

@@ -104,18 +104,32 @@ describe('userDictionary', () => {
     assert.equal(a2.added, false);
     assert.equal(store.banglish.length, 1);
 
-    // Same Banglish key with updated Bangla spelling replaces previous entry
+    // Same Banglish key with a different Bangla word keeps BOTH entries
     const a3 = insertBanglishEntryIntoStore(store, 'kokhonoi', 'কখনই');
     assert.equal(a3.added, true);
     store = a3.nextStore;
-    assert.equal(store.banglish.length, 1);
-    assert.equal(store.banglish[0].bangla, 'কখনই');
+    assert.equal(store.banglish.length, 2);
+    assert.deepEqual(filterUserBanglishSuggestions(store.banglish, 'kokhonoi'), [
+      'কখনই',
+      'কখনোই',
+    ]);
 
     const a4 = insertBanglishEntryIntoStore(store, 'kokhon', 'কখন');
     store = a4.nextStore;
     assert.deepEqual(filterUserBanglishSuggestions(store.banglish, 'kokhon'), [
       'কখন',
       'কখনই',
+      'কখনোই',
+    ]);
+
+    // Multiple Bangla mappings for "namta" both appear in suggestions
+    let namtaStore = createEmptyUserDictionary();
+    namtaStore = insertBanglishEntryIntoStore(namtaStore, 'namta', 'নামটা').nextStore;
+    namtaStore = insertBanglishEntryIntoStore(namtaStore, 'namta', 'নামতা').nextStore;
+    assert.equal(namtaStore.banglish.length, 2);
+    assert.deepEqual(filterUserBanglishSuggestions(namtaStore.banglish, 'namta'), [
+      'নামতা',
+      'নামটা',
     ]);
   });
 });

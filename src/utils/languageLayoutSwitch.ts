@@ -324,3 +324,49 @@ export function resolveSpacebarSwipeAction(
     ? settings.spacebarSwipeLeftAction ?? fallback
     : settings.spacebarSwipeRightAction ?? fallback;
 }
+
+export const LAYOUT_INDICATOR_COLOR_PALETTE: ReadonlyArray<{ hex: string; label: string }> = [
+  { hex: '#10b981', label: 'Emerald' },
+  { hex: '#f59e0b', label: 'Amber' },
+  { hex: '#3b82f6', label: 'Blue' },
+  { hex: '#f43f5e', label: 'Rose' },
+  { hex: '#8b5cf6', label: 'Violet' },
+  { hex: '#06b6d4', label: 'Cyan' },
+  { hex: '#f97316', label: 'Orange' },
+  { hex: '#ec4899', label: 'Pink' },
+];
+
+export function isBengaliIndicatorLayout(
+  layout: Pick<KeyboardLayout, 'languageTag'> | null | undefined
+): boolean {
+  return Boolean(layout && layout.languageTag === 'bn');
+}
+
+export function resolveLayoutIndicatorColor(
+  layout: Pick<KeyboardLayout, 'id' | 'languageTag'>,
+  colorMap: Record<string, string> | undefined,
+  allLayouts: ReadonlyArray<Pick<KeyboardLayout, 'id' | 'languageTag'>>
+): string {
+  const configured = colorMap?.[layout.id];
+  if (configured && configured.trim()) return configured.trim();
+  const bnLayouts = allLayouts.filter((l) => l.languageTag === 'bn');
+  const idx = bnLayouts.findIndex((l) => l.id === layout.id);
+  const safeIdx = idx >= 0 ? idx : 0;
+  return LAYOUT_INDICATOR_COLOR_PALETTE[safeIdx % LAYOUT_INDICATOR_COLOR_PALETTE.length].hex;
+}
+
+export function reorderLayoutsByIds<T extends { id: string }>(
+  layouts: ReadonlyArray<T>,
+  fromId: string,
+  toId: string
+): T[] {
+  if (!fromId || !toId || fromId === toId) return [...layouts];
+  const fromIdx = layouts.findIndex((l) => l.id === fromId);
+  const toIdx = layouts.findIndex((l) => l.id === toId);
+  if (fromIdx < 0 || toIdx < 0) return [...layouts];
+  const next = [...layouts];
+  const [moved] = next.splice(fromIdx, 1);
+  next.splice(toIdx, 0, moved);
+  return next;
+}
+

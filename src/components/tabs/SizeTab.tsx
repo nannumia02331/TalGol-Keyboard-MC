@@ -615,6 +615,24 @@ export const SizeTab: React.FC<SizeTabProps> = ({
               }))
             }
           />
+          <SliderWithInput
+            label="Repeat Key Timeframe"
+            unit="ms"
+            value={state.ruleSettings.repeatKeyDelayMs ?? 78}
+            min={20}
+            max={400}
+            step={5}
+            accent="emerald"
+            onChange={(v) =>
+              onUpdateState((prev) => ({
+                ...prev,
+                ruleSettings: {
+                  ...prev.ruleSettings,
+                  repeatKeyDelayMs: Math.max(20, Math.min(400, Number.isFinite(v) ? v : 78)),
+                },
+              }))
+            }
+          />
         </div>
           </div>
         )}

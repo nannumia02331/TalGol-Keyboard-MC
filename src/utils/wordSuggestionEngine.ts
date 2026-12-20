@@ -679,8 +679,9 @@ function queryDatabaseDirect(
       const wordLower = String(row[1] ?? '');
       const skeleton = String(row[2] ?? '');
       const freq = Number(row[3] ?? 100);
-      if (word && !candidates.has(wordLower)) {
-        candidates.set(wordLower, { word, wordLower, skeleton, freq });
+      const candidateKey = lang === 'banglish' ? `${wordLower}::${word}` : wordLower;
+      if (word && !candidates.has(candidateKey)) {
+        candidates.set(candidateKey, { word, wordLower, skeleton, freq });
       }
     }
     stmt.free();

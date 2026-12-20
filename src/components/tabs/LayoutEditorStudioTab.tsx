@@ -340,7 +340,7 @@ export const LayoutEditorStudioTab: React.FC<LayoutEditorStudioTabProps> = ({
   // Create New Layout cartoon modal state
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newName, setNewName] = useState('');
-  const [newLang, setNewLang] = useState<'bn' | 'en'>('bn');
+  const [newLang, setNewLang] = useState<'bn' | 'en' | 'universal'>('bn');
   const [newCategoryId, setNewCategoryId] = useState<StudioCategoryDef['id']>('bengali');
 
   // Add Key Modal (Character Key vs Function Key)
@@ -1862,17 +1862,18 @@ export const LayoutEditorStudioTab: React.FC<LayoutEditorStudioTabProps> = ({
         {/* Compact Single-Line Language & Layout Mode */}
         <div
           data-testid="language-and-layout-mode-row"
-          className="grid grid-cols-2 gap-2 items-end"
+          className="flex flex-nowrap items-end gap-1.5 overflow-x-auto no-scrollbar"
         >
-          <div className="min-w-0">
-            <span className="text-[11px] font-bold text-slate-700 block mb-0.5">
+          <div className="min-w-0 flex-[3]">
+            <span className="text-[11px] font-bold text-slate-700 block mb-0.5 whitespace-nowrap">
               Language
             </span>
-            <div className="grid grid-cols-2 gap-1">
+            <div className="grid grid-cols-3 gap-1">
               <button
                 type="button"
+                data-testid="layout-lang-bn-btn"
                 onClick={() => mutateLayout((l) => ({ ...l, languageTag: 'bn' }))}
-                className={`min-h-[26px] px-1.5 py-1 rounded-xl text-[11px] font-bold inline-flex items-center justify-center border whitespace-nowrap active:scale-[0.98] transition-colors ${
+                className={`min-h-[26px] px-1.5 py-1 rounded-xl text-[10px] sm:text-[11px] font-bold inline-flex items-center justify-center border whitespace-nowrap active:scale-[0.98] transition-colors ${
                   editingLayout.languageTag === 'bn'
                     ? 'text-white bg-blue-600 hover:bg-blue-700 border-blue-600'
                     : 'text-slate-800 bg-white hover:bg-slate-50 border-slate-300'
@@ -1882,28 +1883,42 @@ export const LayoutEditorStudioTab: React.FC<LayoutEditorStudioTabProps> = ({
               </button>
               <button
                 type="button"
+                data-testid="layout-lang-en-btn"
                 onClick={() => mutateLayout((l) => ({ ...l, languageTag: 'en' }))}
-                className={`min-h-[26px] px-1.5 py-1 rounded-xl text-[11px] font-bold inline-flex items-center justify-center border whitespace-nowrap active:scale-[0.98] transition-colors ${
-                  editingLayout.languageTag !== 'bn'
+                className={`min-h-[26px] px-1.5 py-1 rounded-xl text-[10px] sm:text-[11px] font-bold inline-flex items-center justify-center border whitespace-nowrap active:scale-[0.98] transition-colors ${
+                  editingLayout.languageTag === 'en' || !editingLayout.languageTag
                     ? 'text-white bg-blue-600 hover:bg-blue-700 border-blue-600'
                     : 'text-slate-800 bg-white hover:bg-slate-50 border-slate-300'
                 }`}
               >
                 English
               </button>
+              <button
+                type="button"
+                data-testid="layout-lang-universal-btn"
+                onClick={() => mutateLayout((l) => ({ ...l, languageTag: 'universal' }))}
+                className={`min-h-[26px] px-1.5 py-1 rounded-xl text-[10px] sm:text-[11px] font-bold inline-flex items-center justify-center border whitespace-nowrap active:scale-[0.98] transition-colors ${
+                  editingLayout.languageTag === 'universal'
+                    ? 'text-white bg-indigo-600 hover:bg-indigo-700 border-indigo-600'
+                    : 'text-slate-800 bg-white hover:bg-slate-50 border-slate-300'
+                }`}
+              >
+                Universal
+              </button>
             </div>
           </div>
 
-          <div className="min-w-0">
-            <span className="text-[11px] font-bold text-slate-700 block mb-0.5">
+          <div className="min-w-0 flex-[2]">
+            <span className="text-[11px] font-bold text-slate-700 block mb-0.5 whitespace-nowrap">
               Layout Mode
             </span>
             <div className="grid grid-cols-2 gap-1">
               <button
                 type="button"
+                data-testid="layout-mode-normal-btn"
                 title="Normal Layout"
                 onClick={() => mutateLayout((l) => ({ ...l, inputMode: 'normal' }))}
-                className={`min-h-[26px] px-1.5 py-1 rounded-xl text-[11px] font-bold inline-flex items-center justify-center border whitespace-nowrap active:scale-[0.98] transition-colors ${
+                className={`min-h-[26px] px-1.5 py-1 rounded-xl text-[10px] sm:text-[11px] font-bold inline-flex items-center justify-center border whitespace-nowrap active:scale-[0.98] transition-colors ${
                   (editingLayout.inputMode ?? 'normal') === 'normal'
                     ? 'text-white bg-emerald-600 hover:bg-emerald-700 border-emerald-600'
                     : 'text-slate-800 bg-white hover:bg-slate-50 border-slate-300'
@@ -1913,8 +1928,9 @@ export const LayoutEditorStudioTab: React.FC<LayoutEditorStudioTabProps> = ({
               </button>
               <button
                 type="button"
+                data-testid="layout-mode-phonetic-btn"
                 onClick={() => mutateLayout((l) => ({ ...l, inputMode: 'phonetic' }))}
-                className={`min-h-[26px] px-1.5 py-1 rounded-xl text-[11px] font-bold inline-flex items-center justify-center border whitespace-nowrap active:scale-[0.98] transition-colors ${
+                className={`min-h-[26px] px-1.5 py-1 rounded-xl text-[10px] sm:text-[11px] font-bold inline-flex items-center justify-center border whitespace-nowrap active:scale-[0.98] transition-colors ${
                   editingLayout.inputMode === 'phonetic'
                     ? 'text-white bg-emerald-600 hover:bg-emerald-700 border-emerald-600'
                     : 'text-slate-800 bg-white hover:bg-slate-50 border-slate-300'
@@ -4287,11 +4303,12 @@ export const LayoutEditorStudioTab: React.FC<LayoutEditorStudioTabProps> = ({
                   </span>
                   <select
                     value={newLang}
-                    onChange={(e) => setNewLang(e.target.value as 'bn' | 'en')}
+                    onChange={(e) => setNewLang(e.target.value as 'bn' | 'en' | 'universal')}
                     className="w-full min-h-[38px] rounded-xl border-2 border-indigo-900/75 bg-sky-50 px-2.5 text-xs font-bold text-slate-900 focus:outline-none"
                   >
                     <option value="bn">বাংলা (Bangla)</option>
                     <option value="en">English</option>
+                    <option value="universal">Universal</option>
                   </select>
                 </label>
 
@@ -4398,7 +4415,11 @@ export const LayoutEditorStudioTab: React.FC<LayoutEditorStudioTabProps> = ({
                               isSelected ? 'text-white/90' : 'text-slate-600'
                             }`}
                           >
-                            {l.languageTag === 'bn' ? 'বাংলা' : 'English'}
+                            {l.languageTag === 'bn'
+                              ? 'বাংলা'
+                              : l.languageTag === 'universal'
+                              ? 'Universal'
+                              : 'English'}
                           </span>
                         </div>
                       </div>

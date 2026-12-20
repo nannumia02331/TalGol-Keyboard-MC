@@ -160,6 +160,13 @@ export function mergeWithDefaults(partial: Partial<TalGolState>): TalGolState {
       ...(partial.settings ?? {}),
       keyHintsVisible:
         partial.settings?.keyHintsVisible ?? INITIAL_TALGOL_STATE.settings.keyHintsVisible,
+      showLayoutIndicator:
+        partial.settings?.showLayoutIndicator ??
+        INITIAL_TALGOL_STATE.settings.showLayoutIndicator,
+      layoutIndicatorColors: {
+        ...(INITIAL_TALGOL_STATE.settings.layoutIndicatorColors ?? {}),
+        ...(partial.settings?.layoutIndicatorColors ?? {}),
+      },
       spacebarCursorSwipe: spacebarSwipeEnabled,
       spacebarSwipeEnabled,
       spacebarSwipeAction:

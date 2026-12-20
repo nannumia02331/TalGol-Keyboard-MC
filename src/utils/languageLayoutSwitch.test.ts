@@ -202,3 +202,50 @@ describe('languageLayoutSwitch', () => {
   });
 });
 
+import {
+  isBengaliIndicatorLayout,
+  LAYOUT_INDICATOR_COLOR_PALETTE,
+  reorderLayoutsByIds,
+  resolveLayoutIndicatorColor,
+} from './languageLayoutSwitch';
+
+describe('Bengali layout indicator & layout picker reordering', () => {
+  it('identifies Bengali layouts and resolves configured or fallback colors', () => {
+    const layouts = [
+      { id: 'bn-1', languageTag: 'bn' as const },
+      { id: 'en-1', languageTag: 'en' as const },
+      { id: 'bn-2', languageTag: 'bn' as const },
+      { id: 'uni-1', languageTag: 'universal' as const },
+    ];
+    assert.equal(isBengaliIndicatorLayout(layouts[0]), true);
+    assert.equal(isBengaliIndicatorLayout(layouts[1]), false);
+    assert.equal(isBengaliIndicatorLayout(layouts[3]), false);
+
+    assert.equal(
+      resolveLayoutIndicatorColor(layouts[0], { 'bn-1': '#ff0055' }, layouts),
+      '#ff0055'
+    );
+    assert.equal(
+      resolveLayoutIndicatorColor(layouts[2], {}, layouts),
+      LAYOUT_INDICATOR_COLOR_PALETTE[1].hex
+    );
+  });
+
+  it('reorders layouts cleanly when dragging by id', () => {
+    const items = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }];
+    assert.deepEqual(
+      reorderLayoutsByIds(items, 'c', 'a').map((x) => x.id),
+      ['c', 'a', 'b', 'd']
+    );
+    assert.deepEqual(
+      reorderLayoutsByIds(items, 'a', 'd').map((x) => x.id),
+      ['b', 'c', 'd', 'a']
+    );
+    assert.deepEqual(
+      reorderLayoutsByIds(items, 'b', 'missing').map((x) => x.id),
+      ['a', 'b', 'c', 'd']
+    );
+  });
+});
+
+

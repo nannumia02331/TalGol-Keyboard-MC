@@ -150,8 +150,10 @@ export function loadUserDictionaryFromStorage(): UserDictionaryStore {
         const rec = item as Partial<BanglishDictEntry>;
         if (typeof rec.banglish !== 'string' || typeof rec.bangla !== 'string') continue;
         const clean = sanitizeBanglishEntry(rec.banglish, rec.bangla);
-        if (!clean || seen.has(clean.banglish)) continue;
-        seen.add(clean.banglish);
+        if (!clean) continue;
+        const pairKey = `${clean.banglish}::${clean.bangla}`;
+        if (seen.has(pairKey)) continue;
+        seen.add(pairKey);
         out.push(clean);
         if (out.length >= MAX_USER_DICTIONARY_WORDS_PER_LANG) break;
       }
@@ -212,21 +214,13 @@ export function insertBanglishEntryIntoStore(
     return { nextStore: store, added: false, entry: null };
   }
   const existing = store.banglish ?? [];
-  const idx = existing.findIndex((item) => item.banglish === clean.banglish);
-  if (idx >= 0) {
-    if (existing[idx].bangla === clean.bangla) {
-      return { nextStore: store, added: false, entry: existing[idx] };
-    }
-    const nextList = [clean, ...existing.filter((_, i) => i !== idx)].slice(
-      0,
-      MAX_USER_DICTIONARY_WORDS_PER_LANG
-    );
-    return {
-      nextStore: { ...store, banglish: nextList },
-      added: true,
-      entry: clean,
-    };
+  const exactPair = existing.find(
+    (item) => item.banglish === clean.banglish && item.bangla === clean.bangla
+  );
+  if (exactPair) {
+    return { nextStore: store, added: false, entry: exactPair };
   }
+  // Keep all distinct Bangla words mapped to the same Banglish key
   const nextList = [clean, ...existing].slice(0, MAX_USER_DICTIONARY_WORDS_PER_LANG);
   return {
     nextStore: { ...store, banglish: nextList },
@@ -243,10 +237,20 @@ export function filterUserBanglishSuggestions(
   if (!q) return [];
   const exact: string[] = [];
   const prefix: string[] = [];
+  const seen = new Set<string>();
   for (const item of entries) {
     const key = item.banglish.toLowerCase();
-    if (key === q) exact.push(item.bangla);
-    else if (key.startsWith(q)) prefix.push(item.bangla);
+    if (key === q && !seen.has(item.bangla)) {
+      seen.add(item.bangla);
+      exact.push(item.bangla);
+    }
+  }
+  for (const item of entries) {
+    const key = item.banglish.toLowerCase();
+    if (key !== q && key.startsWith(q) && !seen.has(item.bangla)) {
+      seen.add(item.bangla);
+      prefix.push(item.bangla);
+    }
   }
   return [...exact, ...prefix];
 }
