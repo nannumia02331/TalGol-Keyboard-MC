@@ -59,6 +59,7 @@ export const BackupTab: React.FC<BackupTabProps> = ({ state, onUpdateState }) =>
   const [dictCounts, setDictCounts] = useState(() => ({
     bn: getUserDictionaryWords('bn').length,
     en: getUserDictionaryWords('en').length,
+    banglish: getUserDictionaryWords('banglish').length,
   }));
   const [pickerFolder, setPickerFolder] = useState<BackupFolder | null>(null);
 
@@ -108,6 +109,7 @@ export const BackupTab: React.FC<BackupTabProps> = ({ state, onUpdateState }) =>
       setDictCounts({
         bn: getUserDictionaryWords('bn').length,
         en: getUserDictionaryWords('en').length,
+        banglish: getUserDictionaryWords('banglish').length,
       });
     });
     return () => {
@@ -228,7 +230,9 @@ export const BackupTab: React.FC<BackupTabProps> = ({ state, onUpdateState }) =>
         ? `talgol_dictionary_bn_${dateStamp}`
         : scope === 'en'
         ? `talgol_dictionary_en_${dateStamp}`
-        : `talgol_dictionary_both_${dateStamp}`;
+        : scope === 'banglish'
+        ? `talgol_dictionary_banglish_${dateStamp}`
+        : `talgol_dictionary_all_${dateStamp}`;
     performSave('backup/dictionary', name, payload);
   };
 
@@ -238,10 +242,14 @@ export const BackupTab: React.FC<BackupTabProps> = ({ state, onUpdateState }) =>
 
       if (folder === 'backup/dictionary') {
         const res = importUserDictionaryData(parsed);
-        setDictCounts({ bn: res.totalBn, en: res.totalEn });
+        setDictCounts({
+          bn: res.totalBn,
+          en: res.totalEn,
+          banglish: res.totalBanglish,
+        });
         showStatus(
           'success',
-          `ডিকশনারি ইম্পোর্ট হয়েছে (${fileLabel}): বাংলা +${res.addedBn} (মোট ${res.totalBn}), English +${res.addedEn} (মোট ${res.totalEn})`
+          `ডিকশনারি ইম্পোর্ট হয়েছে (${fileLabel}): বাংলা +${res.addedBn} (মোট ${res.totalBn}), English +${res.addedEn} (মোট ${res.totalEn}), EN⇁BN +${res.addedBanglish} (মোট ${res.totalBanglish})`
         );
         return;
       }
@@ -470,11 +478,11 @@ export const BackupTab: React.FC<BackupTabProps> = ({ state, onUpdateState }) =>
               </span>
               <h3 className="text-sm font-bold text-teal-950 tracking-tight flex items-center gap-1.5">
                 <BookOpen className="w-4 h-4 text-teal-600 shrink-0" />
-                <span>Word Dictionary (বাংলা ও English শব্দভান্ডার)</span>
+                <span>Word Dictionary</span>
               </h3>
             </div>
             <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-teal-100 text-teal-900 border border-teal-200 tabular-nums">
-              BN: {dictCounts.bn} · EN: {dictCounts.en}
+              BN: {dictCounts.bn} · EN: {dictCounts.en} · EN⇁BN: {dictCounts.banglish}
             </span>
           </div>
 
@@ -491,7 +499,7 @@ export const BackupTab: React.FC<BackupTabProps> = ({ state, onUpdateState }) =>
             )}
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
             <button
               type="button"
               data-testid="backup-dict-bn-btn"
@@ -512,12 +520,21 @@ export const BackupTab: React.FC<BackupTabProps> = ({ state, onUpdateState }) =>
             </button>
             <button
               type="button"
+              data-testid="backup-dict-banglish-btn"
+              onClick={() => handleBackupDictionary('banglish')}
+              className="px-2 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center justify-center gap-1 min-h-[30px] transition-colors shadow-xs"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Backup EN⇁BN
+            </button>
+            <button
+              type="button"
               data-testid="backup-dict-both-btn"
               onClick={() => handleBackupDictionary('all')}
               className="px-2 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-1 min-h-[30px] transition-colors shadow-xs"
             >
               <Download className="w-3.5 h-3.5" />
-              Backup Both
+              Backup All
             </button>
             <button
               type="button"

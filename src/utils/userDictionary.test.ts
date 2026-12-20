@@ -2,10 +2,14 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createEmptyUserDictionary,
+  extractTrailingBanglishWord,
   extractTrailingWordCandidate,
+  filterUserBanglishSuggestions,
   filterUserDictionarySuggestions,
+  insertBanglishEntryIntoStore,
   insertWordIntoStore,
   normalizeDictLookupKey,
+  sanitizeBanglishEntry,
   sanitizeDictionaryCandidate,
 } from './userDictionary';
 
@@ -78,6 +82,40 @@ describe('userDictionary', () => {
     ]);
     assert.deepEqual(filterUserDictionarySuggestions(['তলগোলএক্স', 'বাংলা'], 'bn', 'তলগো'), [
       'তলগোলএক্স',
+    ]);
+  });
+
+  it('validates, inserts, updates, and filters Banglish EN->BN entries', () => {
+    assert.deepEqual(sanitizeBanglishEntry('  Kokhonoi! ', 'কখনোই'), {
+      banglish: 'kokhonoi',
+      bangla: 'কখনোই',
+    });
+    assert.equal(sanitizeBanglishEntry('123', '১২৩'), null);
+    assert.equal(extractTrailingBanglishWord('ami kokhonoi'), 'kokhonoi');
+    assert.equal(extractTrailingBanglishWord('hello '), null);
+
+    let store = createEmptyUserDictionary();
+    const a1 = insertBanglishEntryIntoStore(store, 'kokhonoi', 'কখনোই');
+    assert.equal(a1.added, true);
+    store = a1.nextStore;
+
+    // Identical entry is deduplicated
+    const a2 = insertBanglishEntryIntoStore(store, 'Kokhonoi', 'কখনোই');
+    assert.equal(a2.added, false);
+    assert.equal(store.banglish.length, 1);
+
+    // Same Banglish key with updated Bangla spelling replaces previous entry
+    const a3 = insertBanglishEntryIntoStore(store, 'kokhonoi', 'কখনই');
+    assert.equal(a3.added, true);
+    store = a3.nextStore;
+    assert.equal(store.banglish.length, 1);
+    assert.equal(store.banglish[0].bangla, 'কখনই');
+
+    const a4 = insertBanglishEntryIntoStore(store, 'kokhon', 'কখন');
+    store = a4.nextStore;
+    assert.deepEqual(filterUserBanglishSuggestions(store.banglish, 'kokhon'), [
+      'কখন',
+      'কখনই',
     ]);
   });
 });

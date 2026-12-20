@@ -14,6 +14,7 @@ import {
   parseImportedLayoutsJson,
   resolveAssignedDefaultLayout,
   resolveLayoutTypeOption,
+  resolveMultiTapBaseOutput,
   UNIQUE_LAYOUT_NAME_WARNING,
   validateUniqueLayoutName,
 } from './layoutStudioLogic';
@@ -226,5 +227,58 @@ describe('Layout Editor Studio Logic', () => {
       },
     });
     assert.equal(merged.layouts.some((l) => l.id === targetToDelete.id), false);
+  });
+
+  it('appends base character when doublePress or triplePress is empty instead of replacing', () => {
+    const key = {
+      ...INITIAL_TALGOL_STATE.layouts[0].rows[0].keys[0],
+      id: 'k-test-repeat',
+      singlePress: 'ক',
+      doublePress: '',
+      triplePress: '',
+      shiftOutput: 'খ',
+      shiftDoublePress: '',
+      shiftTriplePress: '',
+    };
+
+    const t1 = resolveMultiTapBaseOutput(key, null, 1000, 500, false);
+    assert.equal(t1.output, 'ক');
+    assert.equal(t1.replaceCount, 0);
+    assert.equal(t1.nextTapCount, 1);
+
+    const t2 = resolveMultiTapBaseOutput(
+      key,
+      { keyId: key.id, time: 1000, count: 1, insertedLen: 1 },
+      1200,
+      500,
+      false
+    );
+    assert.equal(t2.output, 'ক');
+    assert.equal(t2.replaceCount, 0);
+    assert.equal(t2.nextTapCount, 2);
+
+    const t3 = resolveMultiTapBaseOutput(
+      key,
+      { keyId: key.id, time: 1200, count: 2, insertedLen: 2 },
+      1400,
+      500,
+      false
+    );
+    assert.equal(t3.output, 'ক');
+    assert.equal(t3.replaceCount, 0);
+    assert.equal(t3.nextTapCount, 3);
+
+    // Custom triplePress replaces the accumulated previous double-press characters
+    const mixedKey = { ...key, triplePress: 'ক্ষ' };
+    const t3Custom = resolveMultiTapBaseOutput(
+      mixedKey,
+      { keyId: mixedKey.id, time: 1200, count: 2, insertedLen: 2 },
+      1400,
+      500,
+      false
+    );
+    assert.equal(t3Custom.output, 'ক্ষ');
+    assert.equal(t3Custom.replaceCount, 2);
+    assert.equal(t3Custom.nextTapCount, 3);
   });
 });

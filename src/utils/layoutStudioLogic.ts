@@ -562,14 +562,24 @@ export function resolveMultiTapBaseOutput(
   if (prev && prev.keyId === key.id && now - prev.time <= windowMs) {
     if (prev.count === 1) {
       const dbl = isShiftActive ? key.shiftDoublePress || key.doublePress : key.doublePress;
-      if (dbl) output = dbl;
-      replaceCount = prev.insertedLen;
+      if (dbl) {
+        output = dbl;
+        replaceCount = prev.insertedLen;
+      } else {
+        // Double press input field is empty -> keep previous char and append again
+        replaceCount = 0;
+      }
       nextTapCount = 2;
       priorContextReplaceCount = prev.priorContextReplaceCount ?? 0;
     } else if (prev.count === 2) {
       const trp = isShiftActive ? key.shiftTriplePress || key.triplePress : key.triplePress;
-      if (trp) output = trp;
-      replaceCount = prev.insertedLen;
+      if (trp) {
+        output = trp;
+        replaceCount = prev.insertedLen;
+      } else {
+        // Triple press input field is empty -> keep previous chars and append again
+        replaceCount = 0;
+      }
       nextTapCount = 3;
       priorContextReplaceCount = prev.priorContextReplaceCount ?? 0;
     }

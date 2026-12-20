@@ -1,8 +1,14 @@
 export type UserDictLang = 'en' | 'bn';
 
+export interface BanglishDictEntry {
+  banglish: string;
+  bangla: string;
+}
+
 export interface UserDictionaryStore {
   en: string[];
   bn: string[];
+  banglish: BanglishDictEntry[];
 }
 
 export interface WordCandidate {
@@ -80,7 +86,34 @@ export function extractTrailingWordCandidate(
 }
 
 export function createEmptyUserDictionary(): UserDictionaryStore {
-  return { en: [], bn: [] };
+  return { en: [], bn: [], banglish: [] };
+}
+
+export function sanitizeBanglishEntry(
+  rawBanglish: string,
+  rawBangla: string
+): BanglishDictEntry | null {
+  const banglish = (rawBanglish || '')
+    .trim()
+    .replace(EDGE_PUNCTUATION_RE, '')
+    .toLowerCase();
+  const bangla = normalizeBengaliDictWord((rawBangla || '').trim());
+  if (!banglish || !bangla) return null;
+  if (!/^[a-z]{1,}$/i.test(banglish)) return null;
+  if (/\s/.test(banglish)) return null;
+  return { banglish, bangla };
+}
+
+export function extractTrailingBanglishWord(beforeText: string): string | null {
+  if (!beforeText) return null;
+  if (/[\s\n\r\t]$/.test(beforeText)) return null;
+  const tokenMatch = beforeText.match(/([^\s\n\r\t]+)$/);
+  if (!tokenMatch) return null;
+  const token = tokenMatch[1];
+  if (URL_OR_EMAIL_RE.test(token)) return null;
+  const m = token.match(/([a-zA-Z]+)$/);
+  if (!m || !m[1] || m[1].length < 2) return null;
+  return m[1].toLowerCase();
 }
 
 export function loadUserDictionaryFromStorage(): UserDictionaryStore {
@@ -108,9 +141,26 @@ export function loadUserDictionaryFromStorage(): UserDictionaryStore {
       }
       return out;
     };
+    const sanitizeBanglishList = (list: unknown): BanglishDictEntry[] => {
+      if (!Array.isArray(list)) return [];
+      const seen = new Set<string>();
+      const out: BanglishDictEntry[] = [];
+      for (const item of list) {
+        if (!item || typeof item !== 'object') continue;
+        const rec = item as Partial<BanglishDictEntry>;
+        if (typeof rec.banglish !== 'string' || typeof rec.bangla !== 'string') continue;
+        const clean = sanitizeBanglishEntry(rec.banglish, rec.bangla);
+        if (!clean || seen.has(clean.banglish)) continue;
+        seen.add(clean.banglish);
+        out.push(clean);
+        if (out.length >= MAX_USER_DICTIONARY_WORDS_PER_LANG) break;
+      }
+      return out;
+    };
     return {
       en: sanitizeList(parsed.en, 'en'),
       bn: sanitizeList(parsed.bn, 'bn'),
+      banglish: sanitizeBanglishList(parsed.banglish),
     };
   } catch {
     return createEmptyUserDictionary();
@@ -150,6 +200,55 @@ export function insertWordIntoStore(
     added: true,
     word: clean.word,
   };
+}
+
+export function insertBanglishEntryIntoStore(
+  store: UserDictionaryStore,
+  rawBanglish: string,
+  rawBangla: string
+): { nextStore: UserDictionaryStore; added: boolean; entry: BanglishDictEntry | null } {
+  const clean = sanitizeBanglishEntry(rawBanglish, rawBangla);
+  if (!clean) {
+    return { nextStore: store, added: false, entry: null };
+  }
+  const existing = store.banglish ?? [];
+  const idx = existing.findIndex((item) => item.banglish === clean.banglish);
+  if (idx >= 0) {
+    if (existing[idx].bangla === clean.bangla) {
+      return { nextStore: store, added: false, entry: existing[idx] };
+    }
+    const nextList = [clean, ...existing.filter((_, i) => i !== idx)].slice(
+      0,
+      MAX_USER_DICTIONARY_WORDS_PER_LANG
+    );
+    return {
+      nextStore: { ...store, banglish: nextList },
+      added: true,
+      entry: clean,
+    };
+  }
+  const nextList = [clean, ...existing].slice(0, MAX_USER_DICTIONARY_WORDS_PER_LANG);
+  return {
+    nextStore: { ...store, banglish: nextList },
+    added: true,
+    entry: clean,
+  };
+}
+
+export function filterUserBanglishSuggestions(
+  entries: BanglishDictEntry[],
+  typedRaw: string
+): string[] {
+  const q = (typedRaw || '').trim().toLowerCase();
+  if (!q) return [];
+  const exact: string[] = [];
+  const prefix: string[] = [];
+  for (const item of entries) {
+    const key = item.banglish.toLowerCase();
+    if (key === q) exact.push(item.bangla);
+    else if (key.startsWith(q)) prefix.push(item.bangla);
+  }
+  return [...exact, ...prefix];
 }
 
 export function filterUserDictionarySuggestions(

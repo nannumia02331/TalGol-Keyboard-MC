@@ -1,7 +1,10 @@
 import initSqlJs, { Database, SqlJsStatic } from 'sql.js';
 import { getNativeImeConnection } from './androidBridge';
 import {
+  BanglishDictEntry,
+  filterUserBanglishSuggestions,
   filterUserDictionarySuggestions,
+  insertBanglishEntryIntoStore,
   insertWordIntoStore,
   loadUserDictionaryFromStorage,
   normalizeDictLookupKey,
@@ -59,11 +62,60 @@ function ensureUserDictLoaded(): UserDictionaryStore {
 }
 
 export function getUserDictionaryWords(lang: SuggestionLang): string[] {
+  if (lang === 'banglish') {
+    return (ensureUserDictLoaded().banglish ?? []).map((e) => e.banglish);
+  }
   return ensureUserDictLoaded()[toDictLang(lang)];
 }
 
+export function getUserBanglishEntries(): BanglishDictEntry[] {
+  return ensureUserDictLoaded().banglish ?? [];
+}
+
+export function isBanglishWordInDictionarySync(rawBanglish: string): boolean {
+  const key = (rawBanglish || '').trim().toLowerCase();
+  if (!key || key.length < 2) return true;
+  if (!/^[a-z]+$/i.test(key)) return true;
+
+  // 1. Check user's custom Banglish dictionary first
+  const entries = ensureUserDictLoaded().banglish ?? [];
+  if (entries.some((e) => e.banglish.toLowerCase() === key)) {
+    return true;
+  }
+
+  // 2. Check loaded banglish.db strictly by word_lower
+  const db = dbCache.banglish;
+  if (db) {
+    try {
+      const stmt = db.prepare('SELECT 1 FROM words WHERE word_lower = ? LIMIT 1');
+      stmt.bind([key]);
+      const found = stmt.step();
+      stmt.free();
+      return found;
+    } catch {
+      return true;
+    }
+  }
+
+  // While banglish.db is still loading, warm it up and avoid false prompts
+  void ensureSuggestionDbLoaded('banglish');
+  return true;
+}
+
+export function addUserBanglishWord(rawBanglish: string, rawBangla: string): boolean {
+  const current = ensureUserDictLoaded();
+  const { nextStore, added } = insertBanglishEntryIntoStore(current, rawBanglish, rawBangla);
+  if (added) {
+    userDictStore = nextStore;
+    saveUserDictionaryToStorage(nextStore);
+    notifyDbReady();
+    return true;
+  }
+  return false;
+}
+
 export function isWordInDictionarySync(lang: SuggestionLang, rawWord: string): boolean {
-  if (lang === 'banglish') return true;
+  if (lang === 'banglish') return isBanglishWordInDictionarySync(rawWord);
   const clean = sanitizeDictionaryCandidate(rawWord, lang);
   if (!clean) return true; // Do not prompt for ineligible tokens
   const targetLang = clean.lang;
@@ -145,6 +197,7 @@ export interface DictionaryBackupPayload {
   words: {
     bn?: string[];
     en?: string[];
+    banglish?: BanglishDictEntry[];
   };
 }
 
@@ -152,12 +205,15 @@ export function exportUserDictionaryData(
   scope: SuggestionLang | 'all' = 'all'
 ): DictionaryBackupPayload {
   const store = ensureUserDictLoaded();
-  const words: { bn?: string[]; en?: string[] } = {};
+  const words: { bn?: string[]; en?: string[]; banglish?: BanglishDictEntry[] } = {};
   if (scope === 'bn' || scope === 'all') {
     words.bn = [...store.bn];
   }
   if (scope === 'en' || scope === 'all') {
     words.en = [...store.en];
+  }
+  if (scope === 'banglish' || scope === 'all') {
+    words.banglish = [...(store.banglish ?? [])];
   }
   return {
     type: 'talgol-dictionary-backup',
@@ -171,8 +227,10 @@ export function exportUserDictionaryData(
 export function importUserDictionaryData(payload: unknown): {
   addedBn: number;
   addedEn: number;
+  addedBanglish: number;
   totalBn: number;
   totalEn: number;
+  totalBanglish: number;
 } {
   if (!payload || typeof payload !== 'object') {
     throw new Error('Invalid dictionary backup JSON');
@@ -185,13 +243,15 @@ export function importUserDictionaryData(payload: unknown): {
 
   const hasBn = Array.isArray(wordsObj.bn);
   const hasEn = Array.isArray(wordsObj.en);
-  if (!hasBn && !hasEn) {
-    throw new Error('No Bengali or English word arrays found');
+  const hasBanglish = Array.isArray(wordsObj.banglish);
+  if (!hasBn && !hasEn && !hasBanglish) {
+    throw new Error('No Bengali, English, or Banglish word arrays found');
   }
 
   let store = ensureUserDictLoaded();
   let addedBn = 0;
   let addedEn = 0;
+  let addedBanglish = 0;
   const nativeConn = getNativeImeConnection();
 
   const ingest = (list: unknown, lang: DictLang) => {
@@ -216,6 +276,18 @@ export function importUserDictionaryData(payload: unknown): {
 
   if (hasBn) ingest(wordsObj.bn, 'bn');
   if (hasEn) ingest(wordsObj.en, 'en');
+  if (hasBanglish && Array.isArray(wordsObj.banglish)) {
+    for (const rawItem of wordsObj.banglish) {
+      if (!rawItem || typeof rawItem !== 'object') continue;
+      const rec = rawItem as Partial<BanglishDictEntry>;
+      if (typeof rec.banglish !== 'string' || typeof rec.bangla !== 'string') continue;
+      const res = insertBanglishEntryIntoStore(store, rec.banglish, rec.bangla);
+      if (res.added) {
+        store = res.nextStore;
+        addedBanglish += 1;
+      }
+    }
+  }
 
   userDictStore = store;
   saveUserDictionaryToStorage(store);
@@ -224,8 +296,10 @@ export function importUserDictionaryData(payload: unknown): {
   return {
     addedBn,
     addedEn,
+    addedBanglish,
     totalBn: store.bn.length,
     totalEn: store.en.length,
+    totalBanglish: (store.banglish ?? []).length,
   };
 }
 
@@ -237,7 +311,27 @@ function mergeUserWordsIntoSuggestions(
 ): string[] {
   const trimmed = typedWord.trim();
   if (!trimmed) return baseResults.slice(0, limit);
-  if (lang === 'banglish') return baseResults.slice(0, limit);
+  if (lang === 'banglish') {
+    const store = ensureUserDictLoaded();
+    const matched = filterUserBanglishSuggestions(store.banglish ?? [], trimmed);
+    if (matched.length === 0) return baseResults.slice(0, limit);
+    const out: string[] = [];
+    const seen = new Set<string>();
+    for (const w of matched) {
+      if (w && !seen.has(w)) {
+        seen.add(w);
+        out.push(w);
+      }
+    }
+    for (const w of baseResults) {
+      if (w && !seen.has(w)) {
+        seen.add(w);
+        out.push(w);
+      }
+      if (out.length >= limit) break;
+    }
+    return out.slice(0, limit);
+  }
   const dictLang = toDictLang(lang);
   const store = ensureUserDictLoaded();
   const matched = filterUserDictionarySuggestions(store[dictLang], dictLang, trimmed);
@@ -684,7 +778,9 @@ export function queryWordSuggestionsSync(
 
   // 3. Instant warm startup fallback while .db initializes (~40ms)
   if (lang === 'banglish') {
-    return writeCache(getBanglishQuickSuggestions(typedWord, limit));
+    return writeCache(
+      mergeUserWordsIntoSuggestions(lang, typedWord, getBanglishQuickSuggestions(typedWord, limit), limit)
+    );
   }
   const quickPool = lang === 'bn' ? BENGALI_QUICK_FALLBACK : ENGLISH_QUICK_FALLBACK;
   const trimmed = typedWord.trim();

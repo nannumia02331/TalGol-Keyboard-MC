@@ -157,8 +157,11 @@ import {
   KeyboardSceneOverlay,
 } from './KeyboardSceneOverlay';
 import { extractTrailingWordCandidate } from '../utils/userDictionary';
+import { transliterateBanglishToBengali } from '../utils/banglishTransliterator';
 import {
+  addUserBanglishWord,
   addUserDictionaryWord,
+  isBanglishWordInDictionarySync,
   isWordInDictionarySync,
   onSuggestionDbReady,
   preloadSuggestionDatabases,
@@ -682,6 +685,8 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
   cursorRef.current = cursor;
   const selectionAnchorRef = useRef(selectionAnchor);
   selectionAnchorRef.current = selectionAnchor;
+  const selectionModeRef = useRef(selectionMode);
+  selectionModeRef.current = selectionMode;
   const insertStringRef = useRef<(str: string, replaceBeforeCount?: number, isVoice?: boolean) => void>(() => {});
   const keyGesturePointerRef = useRef<{
     keyId: string;
@@ -728,7 +733,12 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [pendingAddWord, setPendingAddWord] = useState<{
     word: string;
+    bangla?: string;
     lang: SuggestionLang;
+  } | null>(null);
+  const [banglishAddDraft, setBanglishAddDraft] = useState<{
+    banglish: string;
+    bangla: string;
   } | null>(null);
   const resolvedLayoutLangRef = useRef<'bn' | 'en'>('en');
   const [melodyPulse, setMelodyPulse] = useState<{ count: number; nonce: number } | null>(null);
@@ -1578,35 +1588,42 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
     [imeOnlyMode]
   );
 
+  const applyCursorMove = useCallback((nextPos: number, prevPos?: number) => {
+    const clamped = Math.max(0, Math.min(textRef.current.length, nextPos));
+    const origin = prevPos ?? cursorRef.current;
+    if (selectionModeRef.current) {
+      if (selectionAnchorRef.current === null) {
+        selectionAnchorRef.current = origin;
+        setSelectionAnchor(origin);
+      }
+    } else if (selectionAnchorRef.current !== null) {
+      selectionAnchorRef.current = null;
+      setSelectionAnchor(null);
+    }
+    cursorRef.current = clamped;
+    setCursor(clamped);
+    requestAnimationFrame(() => {
+      const ta = textareaRef.current;
+      if (!ta) return;
+      ta.focus({ preventScroll: true });
+      const activeMode = selectionModeRef.current;
+      const anchor = selectionAnchorRef.current;
+      const s = activeMode && anchor !== null ? Math.min(anchor, clamped) : clamped;
+      const e = activeMode && anchor !== null ? Math.max(anchor, clamped) : clamped;
+      ta.setSelectionRange(s, e);
+    });
+  }, []);
+
   const moveCursorByStep = useCallback(
     (delta: -1 | 1) => {
       const nativeConn = imeOnlyMode ? getNativeImeConnection() : null;
       if (nativeConn?.performEditAction) {
         nativeConn.performEditAction(delta < 0 ? 'Left' : 'Right');
       }
-      const curText = textRef.current;
-      const nextPos = Math.max(0, Math.min(curText.length, cursorRef.current + delta));
-      cursorRef.current = nextPos;
-      if (selectionMode && selectionAnchor === null) {
-        setSelectionAnchor(cursorRef.current);
-      }
-      setCursor(nextPos);
-      requestAnimationFrame(() => {
-        const ta = textareaRef.current;
-        if (!ta) return;
-        ta.focus({ preventScroll: true });
-        const s =
-          selectionMode && selectionAnchor !== null
-            ? Math.min(selectionAnchor, nextPos)
-            : nextPos;
-        const e =
-          selectionMode && selectionAnchor !== null
-            ? Math.max(selectionAnchor, nextPos)
-            : nextPos;
-        ta.setSelectionRange(s, e);
-      });
+      const prevPos = cursorRef.current;
+      applyCursorMove(prevPos + delta, prevPos);
     },
-    [imeOnlyMode, selectionAnchor, selectionMode]
+    [applyCursorMove, imeOnlyMode]
   );
 
   // Apply multi-character combination rules & ChangeTo rules for the active layout
@@ -2200,12 +2217,32 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
           if (isBanglishActive) {
             const m = beforeText.match(/([a-zA-Z]+)$/);
             if (m && m[1]) {
-              const converted = queryWordSuggestionsSync('banglish', m[1], false, 1)[0];
-              if (converted && converted !== m[1]) {
+              const rawBanglish = m[1];
+              const converted = queryWordSuggestionsSync('banglish', rawBanglish, false, 1)[0];
+              const isUnknownBanglish =
+                state.settings.showSuggestionBar &&
+                activeSubPanel === 'none' &&
+                activeLayout.category !== 'calculator' &&
+                rawBanglish.length >= 2 &&
+                !isBanglishWordInDictionarySync(rawBanglish);
+              if (isUnknownBanglish) {
+                setPendingAddWord({
+                  word: rawBanglish,
+                  bangla:
+                    converted && converted !== rawBanglish
+                      ? converted
+                      : transliterateBanglishToBengali(rawBanglish),
+                  lang: 'banglish',
+                });
+              } else {
                 clearPendingAddWord();
-                insertStringAtCursor(converted + ' ', m[1].length);
+              }
+              if (converted && converted !== rawBanglish) {
+                insertStringAtCursor(converted + ' ', rawBanglish.length);
                 break;
               }
+              insertStringAtCursor(' ');
+              break;
             }
           }
           if (state.settings.showSuggestionBar && activeSubPanel === 'none' && activeLayout.category !== 'calculator') {
@@ -2460,8 +2497,15 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
         case 'Toggle selection':
           setSelectionMode((prev) => {
             const next = !prev;
-            if (next) setSelectionAnchor(cursor);
-            else setSelectionAnchor(null);
+            selectionModeRef.current = next;
+            if (next) {
+              const anchorPos = cursorRef.current;
+              selectionAnchorRef.current = anchorPos;
+              setSelectionAnchor(anchorPos);
+            } else {
+              selectionAnchorRef.current = null;
+              setSelectionAnchor(null);
+            }
             showToast(next ? 'Selection Mode ON' : 'Selection Mode OFF');
             return next;
           });
@@ -2470,74 +2514,54 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
           if (nativeConn?.performEditAction) {
             nativeConn.performEditAction('Left');
           }
-          const nextPos = Math.max(0, cursor - 1);
-          if (selectionMode && selectionAnchor === null) setSelectionAnchor(cursor);
-          setCursor(nextPos);
-          requestAnimationFrame(() => {
-            textareaRef.current?.focus({ preventScroll: true });
-            const s = selectionMode && selectionAnchor !== null ? Math.min(selectionAnchor, nextPos) : nextPos;
-            const e = selectionMode && selectionAnchor !== null ? Math.max(selectionAnchor, nextPos) : nextPos;
-            textareaRef.current?.setSelectionRange(s, e);
-          });
+          const prevPos = cursorRef.current;
+          applyCursorMove(prevPos - 1, prevPos);
           break;
         }
         case 'Right': {
           if (nativeConn?.performEditAction) {
             nativeConn.performEditAction('Right');
           }
-          const nextPos = Math.min(text.length, cursor + 1);
-          if (selectionMode && selectionAnchor === null) setSelectionAnchor(cursor);
-          setCursor(nextPos);
-          requestAnimationFrame(() => {
-            textareaRef.current?.focus({ preventScroll: true });
-            const s = selectionMode && selectionAnchor !== null ? Math.min(selectionAnchor, nextPos) : nextPos;
-            const e = selectionMode && selectionAnchor !== null ? Math.max(selectionAnchor, nextPos) : nextPos;
-            textareaRef.current?.setSelectionRange(s, e);
-          });
+          const prevPos = cursorRef.current;
+          applyCursorMove(prevPos + 1, prevPos);
           break;
         }
-        case 'Up':
+        case 'Up': {
           if (nativeConn?.performEditAction) {
             nativeConn.performEditAction('Up');
           }
-          setCursor(0);
+          applyCursorMove(0, cursorRef.current);
           break;
-        case 'Down':
+        }
+        case 'Down': {
           if (nativeConn?.performEditAction) {
             nativeConn.performEditAction('Down');
           }
-          setCursor(text.length);
+          applyCursorMove(textRef.current.length, cursorRef.current);
           break;
+        }
         case 'Move HOME':
           if (nativeConn?.performEditAction) {
             nativeConn.performEditAction('Move HOME');
           }
-          setSelectionAnchor(null);
-          cursorRef.current = 0;
-          setCursor(0);
+          applyCursorMove(0, cursorRef.current);
           break;
         case 'Move END':
           if (nativeConn?.performEditAction) {
             nativeConn.performEditAction('Move END');
           }
-          setSelectionAnchor(null);
-          cursorRef.current = text.length;
-          setCursor(text.length);
+          applyCursorMove(textRef.current.length, cursorRef.current);
           break;
         case 'Word left': {
           if (nativeConn?.performEditAction) {
             nativeConn.performEditAction('Word left');
           }
           const curText = textRef.current;
-          let i = cursorRef.current;
+          const prevPos = cursorRef.current;
+          let i = prevPos;
           while (i > 0 && /\s/.test(curText[i - 1])) i -= 1;
           while (i > 0 && !/\s/.test(curText[i - 1])) i -= 1;
-          cursorRef.current = i;
-          setCursor(i);
-          requestAnimationFrame(() => {
-            textareaRef.current?.focus({ preventScroll: true });
-            textareaRef.current?.setSelectionRange(i, i);
-          });
+          applyCursorMove(i, prevPos);
           break;
         }
         case 'Word right': {
@@ -2545,15 +2569,11 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
             nativeConn.performEditAction('Word right');
           }
           const curText = textRef.current;
-          let i = cursorRef.current;
+          const prevPos = cursorRef.current;
+          let i = prevPos;
           while (i < curText.length && /\s/.test(curText[i])) i += 1;
           while (i < curText.length && !/\s/.test(curText[i])) i += 1;
-          cursorRef.current = i;
-          setCursor(i);
-          requestAnimationFrame(() => {
-            textareaRef.current?.focus({ preventScroll: true });
-            textareaRef.current?.setSelectionRange(i, i);
-          });
+          applyCursorMove(i, prevPos);
           break;
         }
         case 'Cursor move line start':
@@ -2578,16 +2598,7 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
           else if (action === 'Cursor move document end') nextPos = curText.length;
           else if (action === 'Cursor move page up') nextPos = moveCursorPage(curText, curPos, 'up');
           else if (action === 'Cursor move page down') nextPos = moveCursorPage(curText, curPos, 'down');
-          cursorRef.current = nextPos;
-          if (!selectionMode) setSelectionAnchor(null);
-          else if (selectionAnchor === null) setSelectionAnchor(curPos);
-          setCursor(nextPos);
-          requestAnimationFrame(() => {
-            textareaRef.current?.focus({ preventScroll: true });
-            const s = selectionMode && selectionAnchor !== null ? Math.min(selectionAnchor, nextPos) : nextPos;
-            const e = selectionMode && selectionAnchor !== null ? Math.max(selectionAnchor, nextPos) : nextPos;
-            textareaRef.current?.setSelectionRange(s, e);
-          });
+          applyCursorMove(nextPos, curPos);
           break;
         }
         case 'Hide keyboard':
@@ -2720,6 +2731,7 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
     [
       activeLayout,
       activeSubPanel,
+      applyCursorMove,
       checkUnknownWordOnSpace,
       clearPendingAddWord,
       clipboard,
@@ -2735,7 +2747,6 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
       redoStack,
       refreshClipboardHistory,
       selectionAnchor,
-      selectionMode,
       showToast,
       startVoiceInput,
       state.layouts,
@@ -2904,16 +2915,42 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
         if (isBanglishActive && (spaceOutput === null || spaceOutput === ' ')) {
           const m = beforeText.match(/([a-zA-Z]+)$/);
           if (m && m[1]) {
-            const converted = queryWordSuggestionsSync('banglish', m[1], false, 1)[0];
-            if (converted && converted !== m[1]) {
+            const rawBanglish = m[1];
+            const converted = queryWordSuggestionsSync('banglish', rawBanglish, false, 1)[0];
+            const isUnknownBanglish =
+              state.settings.showSuggestionBar &&
+              !isListening &&
+              activeSubPanel === 'none' &&
+              activeLayout.category !== 'calculator' &&
+              rawBanglish.length >= 2 &&
+              !isBanglishWordInDictionarySync(rawBanglish);
+            if (isUnknownBanglish) {
+              setPendingAddWord({
+                word: rawBanglish,
+                bangla:
+                  converted && converted !== rawBanglish
+                    ? converted
+                    : transliterateBanglishToBengali(rawBanglish),
+                lang: 'banglish',
+              });
+            } else {
               clearPendingAddWord();
-              triggerSpacebarHopEffects(beforeText);
-              insertStringAtCursor(converted + ' ', m[1].length);
-              if (state.settings.showSuggestionBar && !isListening && activeSubPanel === 'none') {
-                setToolsVisible(true);
-              }
-              return;
             }
+            triggerSpacebarHopEffects(beforeText);
+            if (converted && converted !== rawBanglish) {
+              insertStringAtCursor(converted + ' ', rawBanglish.length);
+            } else {
+              insertStringAtCursor(spaceOutput ?? (key.singlePress || ' '));
+            }
+            if (
+              state.settings.showSuggestionBar &&
+              !isListening &&
+              activeSubPanel === 'none' &&
+              !isUnknownBanglish
+            ) {
+              setToolsVisible(true);
+            }
+            return;
           }
         }
         const shouldPromptAddWord =
@@ -3168,11 +3205,15 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
       }
 
       if (output || hasMultiTap) {
+        const nextInsertedLen =
+          replaceCount === 0 && nextTapCount > 1 && prev
+            ? prev.insertedLen + output.length
+            : output.length;
         lastTapRef.current = createNextTapState({
           keyId: key.id,
           now,
           nextTapCount,
-          outputLength: output.length,
+          outputLength: nextInsertedLen,
           fusedFromPrevRule,
           addedContextReplace,
         });
@@ -5718,7 +5759,7 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                     <span
                       data-testid="add-word-prompt-text"
                       style={
-                        /[\u0980-\u09FF]/.test(pendingAddWord.word)
+                        pendingAddWord.lang === 'banglish' || /[\u0980-\u09FF]/.test(pendingAddWord.word)
                           ? bnSugFont
                             ? { fontFamily: bnSugFont }
                             : undefined
@@ -5726,21 +5767,35 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                           ? { fontFamily: enSugFont }
                           : undefined
                       }
-                      className="px-2.5 py-0.5 rounded-full bg-white/95 text-slate-900 border border-slate-300/80 text-[12px] font-bold truncate max-w-[185px] shadow-2xs"
+                      className="px-2.5 py-0.5 rounded-full bg-white/95 text-slate-900 border border-slate-300/80 text-[12px] font-bold truncate max-w-[210px] shadow-2xs"
                     >
-                      {pendingAddWord.word}
+                      {pendingAddWord.lang === 'banglish' && pendingAddWord.bangla
+                        ? `${pendingAddWord.word} ➽ ${pendingAddWord.bangla}`
+                        : pendingAddWord.word}
                     </span>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
                         data-testid="add-word-confirm-btn"
                         aria-label={`Add ${pendingAddWord.word} to dictionary`}
-                        title="Add to dictionary"
+                        title={
+                          pendingAddWord.lang === 'banglish'
+                            ? 'Open Banglish dictionary panel'
+                            : 'Add to dictionary'
+                        }
                         onPointerDown={(e) => e.preventDefault()}
                         onClick={() => {
                           const target = pendingAddWord;
-                          const added = addUserDictionaryWord(target.lang, target.word);
                           setPendingAddWord(null);
+                          if (target.lang === 'banglish') {
+                            setBanglishAddDraft({
+                              banglish: target.word,
+                              bangla:
+                                target.bangla || transliterateBanglishToBengali(target.word),
+                            });
+                            return;
+                          }
+                          const added = addUserDictionaryWord(target.lang, target.word);
                           if (added) {
                             showToast(`"${target.word}" যুক্ত হয়েছে`);
                           }
@@ -8334,6 +8389,22 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                               </span>
                             )}
 
+                          {/* Active color point on Toggle Sel key when text selection mode is ON */}
+                          {selectionMode &&
+                            (key.tapAction === 'Toggle selection' ||
+                              key.iconName === 'toggle_sel' ||
+                              (key.role === 'action' && key.longPressAction === 'Toggle selection')) && (
+                              <span
+                                data-testid="toggle-sel-active-dot"
+                                aria-label="Selection active"
+                                className="absolute top-1 right-1 w-2 h-2 rounded-full pointer-events-none z-20 ring-1 ring-white/90"
+                                style={{
+                                  backgroundColor: activeTheme.accentColor || '#10b981',
+                                  boxShadow: `0 0 6px ${activeTheme.accentColor || '#10b981'}`,
+                                }}
+                              />
+                            )}
+
                           {/* Subtle Gesture Indicator Dot */}
                           {hasAnyKeyGesture(key) && (
                             <span
@@ -8512,6 +8583,111 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
             <KeyboardIcon className="w-3 h-3" />
             Switch Layout
           </button>
+        </div>
+      )}
+
+      {/* Banglish Directory Panel (Add Unknown Banglish Word) */}
+      {banglishAddDraft && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Add to Banglish Dictionary"
+          data-testid="banglish-directory-panel"
+          className="fixed inset-0 z-[120] bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div className="w-full max-w-md rounded-2xl bg-white border border-teal-200 shadow-2xl p-5 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm sm:text-base font-bold text-slate-900">
+                Banglish Directory Panel
+              </h3>
+              <button
+                type="button"
+                aria-label="Close Banglish directory panel"
+                onClick={() => setBanglishAddDraft(null)}
+                className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-2.5">
+              <label className="block min-w-0">
+                <span className="text-[11px] font-bold text-slate-700 block mb-1">
+                  Banglish Word
+                </span>
+                <input
+                  type="text"
+                  data-testid="banglish-panel-en-input"
+                  value={banglishAddDraft.banglish}
+                  onChange={(e) =>
+                    setBanglishAddDraft((curr) =>
+                      curr ? { ...curr, banglish: e.target.value } : curr
+                    )
+                  }
+                  placeholder="kokhonoi"
+                  className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-900 focus:outline-none focus:border-teal-600 focus:bg-white"
+                />
+              </label>
+
+              <span
+                aria-hidden="true"
+                className="pb-2 text-lg font-bold text-teal-600 select-none"
+              >
+                ➽
+              </span>
+
+              <label className="block min-w-0">
+                <span className="text-[11px] font-bold text-slate-700 block mb-1">
+                  Bangla Word
+                </span>
+                <input
+                  type="text"
+                  data-testid="banglish-panel-bn-input"
+                  value={banglishAddDraft.bangla}
+                  onChange={(e) =>
+                    setBanglishAddDraft((curr) =>
+                      curr ? { ...curr, bangla: e.target.value } : curr
+                    )
+                  }
+                  placeholder="কখনোই"
+                  className="w-full rounded-xl border border-teal-300 bg-teal-50/50 px-3 py-2 text-sm font-bold text-teal-950 focus:outline-none focus:border-teal-600 focus:bg-white"
+                />
+              </label>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                data-testid="banglish-panel-cancel-btn"
+                onClick={() => setBanglishAddDraft(null)}
+                className="px-4 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                data-testid="banglish-panel-add-btn"
+                disabled={
+                  !banglishAddDraft.banglish.trim() || !banglishAddDraft.bangla.trim()
+                }
+                onClick={() => {
+                  const en = banglishAddDraft.banglish.trim();
+                  const bn = banglishAddDraft.bangla.trim();
+                  if (!en || !bn) return;
+                  const added = addUserBanglishWord(en, bn);
+                  setBanglishAddDraft(null);
+                  if (added) {
+                    showToast(`"${en} ➽ ${bn}" banglish database এ যুক্ত হয়েছে`);
+                  } else {
+                    showToast(`সঠিক Banglish ও Bangla শব্দ লিখুন`);
+                  }
+                }}
+                className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white text-xs font-bold transition-colors shadow-xs"
+              >
+                Add
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
