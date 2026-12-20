@@ -27,7 +27,26 @@ export type SpacebarAquariumVariantId =
   | 'neon_jelly'
   | 'lotus_rain'
   | 'dolphin_bay'
-  | 'coral_bubbles';
+  | 'coral_bubbles'
+  | 'waterfall_birds'
+  | 'electric_arc'
+  | 'neon_pulse'
+  | 'laser_grid'
+  | 'aurora_sky'
+  | 'sakura_stream'
+  | 'lava_ember'
+  | 'galaxy_nebula';
+
+export type SpacebarHabitatKind =
+  | 'aquarium'
+  | 'waterfall_birds'
+  | 'electric'
+  | 'neon'
+  | 'laser'
+  | 'aurora'
+  | 'sakura'
+  | 'lava'
+  | 'galaxy';
 
 export interface SpacebarAquariumConfig {
   enabled: boolean;
@@ -104,6 +123,7 @@ export interface SpacebarAquariumPreset {
   jumperVariant: KeyHopVariantId;
   jumperColor: string;
   jumperAccent: string;
+  habitatKind?: SpacebarHabitatKind;
   fishPalettes: FishPalette[];
 }
 
@@ -413,6 +433,158 @@ export const SPACEBAR_AQUARIUM_VARIANTS: SpacebarAquariumPreset[] = [
       { body: '#A78BFA', stripe: '#FFFFFF', fin: '#DDD6FE', kind: 'gold' },
       { body: '#FBBF24', stripe: '#FFFFFF', fin: '#FEF3C7', kind: 'clown' },
       { body: '#38BDF8', stripe: '#FBCFE8', fin: '#BAE6FD', kind: 'minnow' },
+    ],
+  },
+  {
+    id: 'waterfall_birds',
+    name: 'Waterfall & Birds',
+    bnName: 'ঝরনা ও পাখি',
+    waterTop: 'rgba(14, 165, 233, 0.80)',
+    waterMid: 'rgba(2, 132, 199, 0.86)',
+    waterBottom: 'rgba(12, 74, 110, 0.94)',
+    waveColor: 'rgba(224, 242, 254, 0.92)',
+    bubbleColor: 'rgba(255, 255, 255, 0.88)',
+    textColor: '#FFFFFF',
+    jumperVariant: 'bird',
+    jumperColor: '#38BDF8',
+    jumperAccent: '#FFFFFF',
+    habitatKind: 'waterfall_birds',
+    fishPalettes: [
+      { body: '#FFFFFF', stripe: '#BAE6FD', fin: '#38BDF8', kind: 'minnow' },
+      { body: '#7DD3FC', stripe: '#E0F2FE', fin: '#0284C7', kind: 'minnow' },
+    ],
+  },
+  {
+    id: 'electric_arc',
+    name: 'Electric Arc',
+    bnName: 'ইলেকট্রিক বিদ্যুৎ',
+    waterTop: 'rgba(30, 27, 75, 0.92)',
+    waterMid: 'rgba(15, 23, 42, 0.95)',
+    waterBottom: 'rgba(8, 51, 68, 0.98)',
+    waveColor: 'rgba(34, 211, 238, 0.95)',
+    bubbleColor: 'rgba(254, 240, 138, 0.92)',
+    textColor: '#E0F2FE',
+    jumperVariant: 'lightning',
+    jumperColor: '#22D3EE',
+    jumperAccent: '#FEF08A',
+    habitatKind: 'electric',
+    fishPalettes: [
+      { body: '#22D3EE', stripe: '#FEF08A', fin: '#06B6D4', kind: 'minnow' },
+      { body: '#818CF8', stripe: '#FFFFFF', fin: '#4F46E5', kind: 'minnow' },
+    ],
+  },
+  {
+    id: 'neon_pulse',
+    name: 'Neon Pulse',
+    bnName: 'নিয়ন পালস',
+    waterTop: 'rgba(134, 25, 143, 0.88)',
+    waterMid: 'rgba(46, 16, 101, 0.92)',
+    waterBottom: 'rgba(15, 23, 42, 0.98)',
+    waveColor: 'rgba(232, 121, 249, 0.95)',
+    bubbleColor: 'rgba(34, 211, 238, 0.88)',
+    textColor: '#FDF4FF',
+    jumperVariant: 'firework',
+    jumperColor: '#E879F9',
+    jumperAccent: '#22D3EE',
+    habitatKind: 'neon',
+    fishPalettes: [
+      { body: '#F472B6', stripe: '#22D3EE', fin: '#E879F9', kind: 'jelly' },
+      { body: '#22D3EE', stripe: '#FDE047', fin: '#06B6D4', kind: 'tang' },
+    ],
+  },
+  {
+    id: 'laser_grid',
+    name: 'Laser Beams',
+    bnName: 'লেজার বিম',
+    waterTop: 'rgba(15, 23, 42, 0.96)',
+    waterMid: 'rgba(30, 10, 26, 0.96)',
+    waterBottom: 'rgba(2, 6, 23, 0.98)',
+    waveColor: 'rgba(244, 63, 94, 0.95)',
+    bubbleColor: 'rgba(74, 222, 128, 0.9)',
+    textColor: '#FFE4E6',
+    jumperVariant: 'lightning',
+    jumperColor: '#F43F5E',
+    jumperAccent: '#4ADE80',
+    habitatKind: 'laser',
+    fishPalettes: [
+      { body: '#F43F5E', stripe: '#FFFFFF', fin: '#FB7185', kind: 'minnow' },
+      { body: '#4ADE80', stripe: '#DCFCE7', fin: '#16A34A', kind: 'minnow' },
+    ],
+  },
+  {
+    id: 'aurora_sky',
+    name: 'Aurora Borealis',
+    bnName: 'অরোরা আকাশ',
+    waterTop: 'rgba(2, 44, 34, 0.90)',
+    waterMid: 'rgba(6, 78, 59, 0.86)',
+    waterBottom: 'rgba(76, 29, 149, 0.92)',
+    waveColor: 'rgba(52, 211, 153, 0.88)',
+    bubbleColor: 'rgba(196, 181, 253, 0.88)',
+    textColor: '#ECFDF5',
+    jumperVariant: 'star',
+    jumperColor: '#34D399',
+    jumperAccent: '#C084FC',
+    habitatKind: 'aurora',
+    fishPalettes: [
+      { body: '#34D399', stripe: '#A78BFA', fin: '#10B981', kind: 'jelly' },
+      { body: '#38BDF8', stripe: '#ECFDF5', fin: '#0284C7', kind: 'minnow' },
+    ],
+  },
+  {
+    id: 'sakura_stream',
+    name: 'Sakura Stream',
+    bnName: 'সাকুরা ঝরনা',
+    waterTop: 'rgba(244, 114, 182, 0.72)',
+    waterMid: 'rgba(236, 72, 153, 0.76)',
+    waterBottom: 'rgba(131, 24, 67, 0.88)',
+    waveColor: 'rgba(255, 241, 242, 0.88)',
+    bubbleColor: 'rgba(251, 207, 232, 0.92)',
+    textColor: '#FFFFFF',
+    jumperVariant: 'butterfly',
+    jumperColor: '#FBCFE8',
+    jumperAccent: '#F43F5E',
+    habitatKind: 'sakura',
+    fishPalettes: [
+      { body: '#FBCFE8', stripe: '#FFFFFF', fin: '#F472B6', kind: 'gold' },
+      { body: '#FFFFFF', stripe: '#F472B6', fin: '#FDA4AF', kind: 'koi' },
+    ],
+  },
+  {
+    id: 'lava_ember',
+    name: 'Lava Ember',
+    bnName: 'লাভা ও আগুন',
+    waterTop: 'rgba(124, 45, 18, 0.92)',
+    waterMid: 'rgba(194, 65, 12, 0.92)',
+    waterBottom: 'rgba(69, 10, 10, 0.96)',
+    waveColor: 'rgba(253, 224, 71, 0.90)',
+    bubbleColor: 'rgba(251, 146, 60, 0.92)',
+    textColor: '#FEF9C3',
+    jumperVariant: 'fire',
+    jumperColor: '#F97316',
+    jumperAccent: '#FDE047',
+    habitatKind: 'lava',
+    fishPalettes: [
+      { body: '#FB923C', stripe: '#FEF08A', fin: '#DC2626', kind: 'gold' },
+      { body: '#FACC15', stripe: '#FFFFFF', fin: '#EA580C', kind: 'minnow' },
+    ],
+  },
+  {
+    id: 'galaxy_nebula',
+    name: 'Galaxy Nebula',
+    bnName: 'গ্যালাক্সি তারা',
+    waterTop: 'rgba(15, 23, 42, 0.96)',
+    waterMid: 'rgba(49, 46, 129, 0.94)',
+    waterBottom: 'rgba(88, 28, 135, 0.95)',
+    waveColor: 'rgba(192, 132, 252, 0.85)',
+    bubbleColor: 'rgba(254, 249, 195, 0.90)',
+    textColor: '#F5F3FF',
+    jumperVariant: 'star',
+    jumperColor: '#FACC15',
+    jumperAccent: '#C084FC',
+    habitatKind: 'galaxy',
+    fishPalettes: [
+      { body: '#C084FC', stripe: '#FDE047', fin: '#6366F1', kind: 'jelly' },
+      { body: '#38BDF8', stripe: '#FFFFFF', fin: '#818CF8', kind: 'minnow' },
     ],
   },
 ];

@@ -334,15 +334,15 @@ export const SpacebarAquariumSection: React.FC<SpacebarAquariumSectionProps> = m
           <KeyHopTrailOverlay run={leapRun} testId="aquarium-preview-overlay" />
         </div>
 
-        {/* 8 Living Pond Variants */}
+        {/* Living Habitat & Pond Variants */}
         <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-              <Fish className="w-3.5 h-3.5 text-cyan-600" />
-              Water & Fish Variants
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5 min-w-0 truncate">
+              <Fish className="w-3.5 h-3.5 text-cyan-600 shrink-0" />
+              Water, Waterfall, Electric, Neon &amp; Laser
             </span>
-            <span className="text-[11px] font-semibold text-cyan-700">
-              {SPACEBAR_AQUARIUM_VARIANTS.length} Ponds
+            <span className="text-[11px] font-semibold text-cyan-700 shrink-0">
+              {SPACEBAR_AQUARIUM_VARIANTS.length} Effects
             </span>
           </div>
           <div className="grid grid-cols-2 gap-2">

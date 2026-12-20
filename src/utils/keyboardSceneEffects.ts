@@ -181,7 +181,7 @@ export function mergeKeyboardSceneEffectsConfig(
       keyId: typeof r.keyId === 'string' && r.keyId.trim() ? r.keyId : undefined,
       keyLabel: typeof r.keyLabel === 'string' ? r.keyLabel : undefined,
       sceneId: r.sceneId as KeyboardSceneEffectId,
-      durationMs: Math.max(700, Math.min(4000, Math.round(Number(r.durationMs) || getKeyboardScenePreset(r.sceneId as KeyboardSceneEffectId).defaultDurationMs))),
+      durationMs: Math.max(200, Math.min(4000, Math.round(Number(r.durationMs) || getKeyboardScenePreset(r.sceneId as KeyboardSceneEffectId).defaultDurationMs))),
     }));
 
   return {

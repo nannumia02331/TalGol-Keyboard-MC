@@ -111,4 +111,39 @@ describe('keyboardSceneEffects', () => {
       null
     );
   });
+
+  it('clamps scene durationMs down to 200ms (0.2s) minimum and 4000ms maximum', () => {
+    const cfg = mergeKeyboardSceneEffectsConfig({
+      enabled: true,
+      rules: [
+        {
+          id: 'fast',
+          enabled: true,
+          layoutScope: 'all',
+          triggerType: 'enter',
+          sceneId: 'fireworks',
+          durationMs: 50,
+        },
+        {
+          id: 'exact-min',
+          enabled: true,
+          layoutScope: 'all',
+          triggerType: 'space',
+          sceneId: 'pond_fish',
+          durationMs: 200,
+        },
+        {
+          id: 'slow',
+          enabled: true,
+          layoutScope: 'all',
+          triggerType: 'backspace',
+          sceneId: 'rain_drops',
+          durationMs: 9000,
+        },
+      ],
+    });
+    assert.equal(cfg.rules[0].durationMs, 200);
+    assert.equal(cfg.rules[1].durationMs, 200);
+    assert.equal(cfg.rules[2].durationMs, 4000);
+  });
 });

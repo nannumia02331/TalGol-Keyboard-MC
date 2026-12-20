@@ -1811,4 +1811,308 @@
   animation: talgol-scene-aurora 2.1s ease-in-out infinite;
 }
 
+/* ============================================================================
+   Spacebar Living Habitat Variants (Waterfall, Electric, Neon, Laser, etc.)
+   ============================================================================ */
 
+@keyframes talgol-waterfall-fall {
+  0% {
+    transform: translateY(-45%);
+    opacity: 0.25;
+  }
+  20% {
+    opacity: 0.9;
+  }
+  85% {
+    opacity: 0.75;
+  }
+  100% {
+    transform: translateY(115%);
+    opacity: 0.1;
+  }
+}
+
+@keyframes talgol-mist-pulse {
+  0%, 100% {
+    transform: scaleY(0.92) translateY(2px);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scaleY(1.18) translateY(-2px);
+    opacity: 0.85;
+  }
+}
+
+@keyframes talgol-bird-glide {
+  0% {
+    transform: translateX(-18px) translateY(2px) scale(0.9);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  50% {
+    transform: translateX(42vw) translateY(-5px) scale(1);
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(92vw) translateY(1px) scale(0.9);
+    opacity: 0;
+  }
+}
+
+@keyframes talgol-bird-glide-compact {
+  0% {
+    transform: translateX(-14px) translateY(1px);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  50% {
+    transform: translateX(65px) translateY(-3px);
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(155px) translateY(1px);
+    opacity: 0;
+  }
+}
+
+@keyframes talgol-wing-flap {
+  0%, 100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(-0.55);
+  }
+}
+
+@keyframes talgol-electric-flicker {
+  0%, 100% {
+    opacity: 0.18;
+    filter: drop-shadow(0 0 2px rgba(34, 211, 238, 0.5));
+  }
+  12% {
+    opacity: 1;
+    filter: drop-shadow(0 0 6px rgba(254, 240, 138, 0.95));
+  }
+  20% {
+    opacity: 0.28;
+  }
+  26% {
+    opacity: 0.95;
+    filter: drop-shadow(0 0 5px rgba(34, 211, 238, 0.95));
+  }
+  42% {
+    opacity: 0.1;
+  }
+  68% {
+    opacity: 0.85;
+  }
+  76% {
+    opacity: 0.2;
+  }
+}
+
+@keyframes talgol-spark-pop {
+  0%, 100% {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  30% {
+    transform: scale(1.25);
+    opacity: 1;
+  }
+  65% {
+    transform: scale(0.7);
+    opacity: 0.45;
+  }
+}
+
+@keyframes talgol-neon-scan {
+  0% {
+    transform: translateX(-35%);
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateX(135%);
+    opacity: 0.3;
+  }
+}
+
+@keyframes talgol-neon-pulse-orb {
+  0%, 100% {
+    transform: scale(0.85);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scale(1.25);
+    opacity: 0.85;
+  }
+}
+
+@keyframes talgol-laser-beam {
+  0% {
+    transform: translateY(-2px);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translateY(24px);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-2px);
+    opacity: 0.35;
+  }
+}
+
+@keyframes talgol-laser-cross {
+  0% {
+    transform: rotate(-14deg) translateX(-18%);
+    opacity: 0.5;
+  }
+  50% {
+    transform: rotate(14deg) translateX(18%);
+    opacity: 1;
+  }
+  100% {
+    transform: rotate(-14deg) translateX(-18%);
+    opacity: 0.5;
+  }
+}
+
+@keyframes talgol-aurora-drift {
+  0%, 100% {
+    transform: translateX(-8%) skewX(-12deg) scaleY(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: translateX(10%) skewX(12deg) scaleY(1.2);
+    opacity: 0.92;
+  }
+}
+
+@keyframes talgol-ember-rise {
+  0% {
+    transform: translateY(0) translateX(0) scale(1);
+    opacity: 0.95;
+  }
+  50% {
+    transform: translateY(-16px) translateX(4px) scale(0.8);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateY(-38px) translateX(-3px) scale(0.25);
+    opacity: 0;
+  }
+}
+
+@keyframes talgol-sakura-float {
+  0% {
+    transform: translateX(-12px) translateY(-4px) rotate(0deg);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.95;
+  }
+  50% {
+    transform: translateX(40px) translateY(8px) rotate(130deg);
+    opacity: 0.9;
+  }
+  85% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateX(108px) translateY(16px) rotate(260deg);
+    opacity: 0;
+  }
+}
+
+@keyframes talgol-star-twinkle {
+  0%, 100% {
+    transform: scale(0.55);
+    opacity: 0.35;
+  }
+  50% {
+    transform: scale(1.25);
+    opacity: 1;
+  }
+}
+
+@keyframes talgol-comet-zip {
+  0% {
+    transform: translate(-25px, -12px) rotate(18deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  55% {
+    transform: translate(160px, 24px) rotate(18deg);
+    opacity: 0.9;
+  }
+  70%, 100% {
+    transform: translate(220px, 34px) rotate(18deg);
+    opacity: 0;
+  }
+}
+
+.talgol-waterfall-fall {
+  animation: talgol-waterfall-fall 1.3s linear infinite;
+}
+.talgol-mist-pulse {
+  animation: talgol-mist-pulse 2.2s ease-in-out infinite;
+}
+.talgol-bird-glide {
+  animation: talgol-bird-glide 5.6s linear infinite;
+}
+.talgol-bird-glide-compact {
+  animation: talgol-bird-glide-compact 3.6s linear infinite;
+}
+.talgol-wing-flap {
+  transform-origin: center;
+  animation: talgol-wing-flap 0.42s ease-in-out infinite;
+}
+.talgol-electric-flicker {
+  animation: talgol-electric-flicker 1.15s steps(2, end) infinite;
+}
+.talgol-spark-pop {
+  animation: talgol-spark-pop 0.9s ease-in-out infinite;
+}
+.talgol-neon-scan {
+  animation: talgol-neon-scan 2.4s ease-in-out infinite;
+}
+.talgol-neon-pulse-orb {
+  animation: talgol-neon-pulse-orb 2.1s ease-in-out infinite;
+}
+.talgol-laser-beam {
+  animation: talgol-laser-beam 1.9s ease-in-out infinite;
+}
+.talgol-laser-cross {
+  animation: talgol-laser-cross 2.8s ease-in-out infinite;
+}
+.talgol-aurora-drift {
+  animation: talgol-aurora-drift 4.4s ease-in-out infinite;
+}
+.talgol-ember-rise {
+  animation: talgol-ember-rise 1.65s ease-out infinite;
+}
+.talgol-sakura-float {
+  animation: talgol-sakura-float 3.8s ease-in-out infinite;
+}
+.talgol-star-twinkle {
+  animation: talgol-star-twinkle 1.8s ease-in-out infinite;
+}
+.talgol-comet-zip {
+  animation: talgol-comet-zip 3.8s linear infinite;
+}

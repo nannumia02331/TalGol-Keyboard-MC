@@ -1214,22 +1214,7 @@ export interface EffectSettings {
     speed: 'ultra_fast' | 'fast' | 'smooth';
     size: number;
   };
-  spacebarAquarium?: {
-    enabled: boolean;
-    variant:
-      | 'tropical_pond'
-      | 'koi_garden'
-      | 'crystal_river'
-      | 'golden_aquarium'
-      | 'neon_jelly'
-      | 'lotus_rain'
-      | 'dolphin_bay'
-      | 'coral_bubbles';
-    fishCount: number;
-    jumpOnSpace: boolean;
-    typeKeyPond?: boolean;
-    size: number;
-  };
+  spacebarAquarium?: import('../utils/spacebarHopEffects').SpacebarAquariumConfig;
   keyboardSceneEffects?: import('../utils/keyboardSceneEffects').KeyboardSceneEffectsConfig;
 }
 

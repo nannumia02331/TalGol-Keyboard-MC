@@ -12,9 +12,9 @@ import {
 } from './spacebarHopEffects';
 
 describe('spacebarHopEffects', () => {
-  it('provides 10 key-hop variants and 8 living spacebar pond variants', () => {
+  it('provides 10 key-hop variants and 16 living spacebar habitat variants', () => {
     assert.equal(KEY_HOP_VARIANTS.length, 10);
-    assert.equal(SPACEBAR_AQUARIUM_VARIANTS.length, 8);
+    assert.equal(SPACEBAR_AQUARIUM_VARIANTS.length, 16);
     assert.ok(KEY_HOP_VARIANTS.some((v) => v.id === 'football'));
     assert.ok(KEY_HOP_VARIANTS.some((v) => v.id === 'cricket'));
     assert.ok(KEY_HOP_VARIANTS.some((v) => v.id === 'water'));
@@ -22,6 +22,14 @@ describe('spacebarHopEffects', () => {
     assert.ok(KEY_HOP_VARIANTS.some((v) => v.id === 'fish'));
     assert.ok(KEY_HOP_VARIANTS.some((v) => v.id === 'bird'));
     assert.ok(KEY_HOP_VARIANTS.some((v) => v.id === 'firework'));
+    assert.ok(SPACEBAR_AQUARIUM_VARIANTS.some((v) => v.id === 'waterfall_birds'));
+    assert.ok(SPACEBAR_AQUARIUM_VARIANTS.some((v) => v.id === 'electric_arc'));
+    assert.ok(SPACEBAR_AQUARIUM_VARIANTS.some((v) => v.id === 'neon_pulse'));
+    assert.ok(SPACEBAR_AQUARIUM_VARIANTS.some((v) => v.id === 'laser_grid'));
+    assert.ok(SPACEBAR_AQUARIUM_VARIANTS.some((v) => v.id === 'aurora_sky'));
+    assert.ok(SPACEBAR_AQUARIUM_VARIANTS.some((v) => v.id === 'sakura_stream'));
+    assert.ok(SPACEBAR_AQUARIUM_VARIANTS.some((v) => v.id === 'lava_ember'));
+    assert.ok(SPACEBAR_AQUARIUM_VARIANTS.some((v) => v.id === 'galaxy_nebula'));
   });
 
   it('caps total hop duration so long words like convention finish before next word typing', () => {

@@ -291,10 +291,11 @@ export const KeyboardSceneEffectsSection: React.FC<KeyboardSceneEffectsSectionPr
           </div>
           <input
             type="range"
-            min={800}
-            max={3500}
+            data-testid="scene-duration-slider"
+            min={200}
+            max={4000}
             step={100}
-            value={activeDurationMs}
+            value={Math.max(200, Math.min(4000, activeDurationMs))}
             onChange={(e) => assignScene(activeSceneId, Number(e.target.value))}
             className="w-full accent-indigo-600 cursor-pointer"
           />

@@ -788,7 +788,7 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
       const matched = matchSceneRuleForKeyPress(cfg, layoutId, key);
       if (!matched) return;
       const nonce = ++sceneSeqRef.current;
-      const dur = Math.max(700, Math.min(4000, matched.durationMs || 1600));
+      const dur = Math.max(200, Math.min(4000, matched.durationMs || 1600));
       setActiveScene({ nonce, sceneId: matched.sceneId, durationMs: dur });
       if (sceneClearTimerRef.current) {
         window.clearTimeout(sceneClearTimerRef.current);
