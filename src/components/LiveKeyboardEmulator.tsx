@@ -1,6 +1,7 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUp,
+  ArrowUpDown,
   Calculator,
   Check,
   ChevronDown,
@@ -573,6 +574,7 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
   const [cursor, setCursor] = useState(imeOnlyMode ? 0 : 'TalGol বাংলা '.length);
   const [selectionAnchor, setSelectionAnchor] = useState<number | null>(null);
   const [selectionMode, setSelectionMode] = useState(false);
+  const [layoutPickerReorderMode, setLayoutPickerReorderMode] = useState(false);
   const [draggedLayoutId, setDraggedLayoutId] = useState<string | null>(null);
   const [dragOverLayoutId, setDragOverLayoutId] = useState<string | null>(null);
   const layoutDragMovedRef = useRef(false);
@@ -6957,9 +6959,44 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                         {subPanelTitle}
                       </span>
                       <div className="flex items-center gap-1.5 shrink-0">
+                        {activeSubPanel === 'layout_picker' && (
+                          <button
+                            type="button"
+                            data-testid="layout-picker-reorder-btn"
+                            onClick={() => {
+                              setLayoutPickerReorderMode((v) => !v);
+                              setDraggedLayoutId(null);
+                              setDragOverLayoutId(null);
+                              layoutDragStartRef.current = null;
+                              layoutDragMovedRef.current = false;
+                            }}
+                            className={`h-6 px-2 rounded-full border text-[10px] font-bold flex items-center gap-1 shadow-xs active:scale-95 transition-all whitespace-nowrap ${
+                              layoutPickerReorderMode
+                                ? 'bg-indigo-600 border-indigo-700 text-white'
+                                : 'bg-white/95 hover:bg-white border-indigo-300 text-indigo-800'
+                            }`}
+                          >
+                            {layoutPickerReorderMode ? (
+                              <>
+                                <Check className="w-3 h-3 stroke-[3]" />
+                                <span>Done</span>
+                              </>
+                            ) : (
+                              <>
+                                <ArrowUpDown className="w-3 h-3 stroke-[2.5]" />
+                                <span>Reorder</span>
+                              </>
+                            )}
+                          </button>
+                        )}
                         <button
                           type="button"
-                          onClick={() => setActiveSubPanel('none')}
+                          onClick={() => {
+                            setLayoutPickerReorderMode(false);
+                            setDraggedLayoutId(null);
+                            setDragOverLayoutId(null);
+                            setActiveSubPanel('none');
+                          }}
                           style={specialBtnStyle}
                           className="text-[11px] px-2.5 py-1 font-semibold whitespace-nowrap shrink-0 hover:brightness-105 active:scale-95 transition-transform"
                         >
@@ -7623,12 +7660,14 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
 
                     {activeSubPanel === 'layout_picker' && (
                       <div className="space-y-1.5 pb-1">
-                        <div className="text-[10px] opacity-65 px-0.5 flex items-center justify-between">
-                          <span>ড্র্যাগ বা সোয়াইপ করে লেআউট সাজান</span>
-                          {draggedLayoutId && (
-                            <span className="font-bold opacity-100">সরিয়ে ছেড়ে দিন…</span>
-                          )}
-                        </div>
+                        {layoutPickerReorderMode && (
+                          <div className="text-[10px] opacity-80 px-0.5 flex items-center justify-between font-semibold">
+                            <span>ড্র্যাগ করে লেআউট সাজান</span>
+                            {draggedLayoutId && (
+                              <span className="font-bold opacity-100">সরিয়ে ছেড়ে দিন…</span>
+                            )}
+                          </div>
+                        )}
                         <div
                           data-testid="layout-picker-grid"
                           className="grid grid-cols-2 gap-2 select-none"
@@ -7637,7 +7676,9 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                             const isCurrent = lay.id === activeLayout.id;
                             const isDragging = draggedLayoutId === lay.id;
                             const isDragTarget =
-                              dragOverLayoutId === lay.id && draggedLayoutId !== lay.id;
+                              layoutPickerReorderMode &&
+                              dragOverLayoutId === lay.id &&
+                              draggedLayoutId !== lay.id;
                             const indicatorColor =
                               state.settings.showLayoutIndicator !== false &&
                               isBengaliIndicatorLayout(lay)
@@ -7654,6 +7695,7 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                                 data-layout-picker-id={lay.id}
                                 data-testid={`layout-picker-item-${lay.id}`}
                                 onPointerDown={(e) => {
+                                  if (!layoutPickerReorderMode) return;
                                   if (e.button !== 0 && e.pointerType === 'mouse') return;
                                   layoutDragMovedRef.current = false;
                                   layoutDragStartRef.current = {
@@ -7670,10 +7712,11 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                                   }
                                 }}
                                 onPointerMove={(e) => {
+                                  if (!layoutPickerReorderMode) return;
                                   const start = layoutDragStartRef.current;
                                   if (!start || start.id !== lay.id) return;
                                   const dist = Math.hypot(e.clientX - start.x, e.clientY - start.y);
-                                  if (dist > 8) {
+                                  if (dist > 6) {
                                     layoutDragMovedRef.current = true;
                                   }
                                   if (!layoutDragMovedRef.current) return;
@@ -7685,6 +7728,7 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                                   }
                                 }}
                                 onPointerUp={(e) => {
+                                  if (!layoutPickerReorderMode) return;
                                   const start = layoutDragStartRef.current;
                                   const moved = layoutDragMovedRef.current;
                                   let dropId = dragOverLayoutId;
@@ -7719,7 +7763,7 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                                   setDragOverLayoutId(null);
                                 }}
                                 onClick={() => {
-                                  if (layoutDragMovedRef.current) {
+                                  if (layoutPickerReorderMode || layoutDragMovedRef.current) {
                                     layoutDragMovedRef.current = false;
                                     return;
                                   }
@@ -7742,13 +7786,19 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                                       }
                                     : themedCardStyle
                                 }
-                                className={`relative touch-none px-2.5 py-2.5 text-left text-xs font-semibold hover:brightness-105 transition-all cursor-grab active:cursor-grabbing ${
+                                className={`relative px-2.5 py-2.5 text-left text-xs font-semibold hover:brightness-105 transition-all ${
+                                  layoutPickerReorderMode
+                                    ? 'touch-none cursor-grab active:cursor-grabbing ring-1 ring-indigo-500/40'
+                                    : 'active:scale-[0.98]'
+                                } ${
                                   isDragging ? 'opacity-65 scale-[0.97]' : ''
                                 } ${isDragTarget ? 'ring-2 ring-emerald-400 scale-[1.02]' : ''}`}
                               >
                                 <div className="flex items-center justify-between gap-1">
                                   <div className="flex items-center gap-1 min-w-0">
-                                    <GripVertical className="w-3.5 h-3.5 shrink-0 opacity-50" />
+                                    {layoutPickerReorderMode && (
+                                      <GripVertical className="w-3.5 h-3.5 shrink-0 opacity-70" />
+                                    )}
                                     {indicatorColor && (
                                       <span
                                         className="w-2 h-2 rounded-full shrink-0 ring-1 ring-white/80"
@@ -7757,9 +7807,15 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                                     )}
                                     <span className="truncate">{lay.name}</span>
                                   </div>
-                                  {isCurrent && <Check className="w-3.5 h-3.5 shrink-0" />}
+                                  {isCurrent && !layoutPickerReorderMode && (
+                                    <Check className="w-3.5 h-3.5 shrink-0" />
+                                  )}
                                 </div>
-                                <div className="text-[10px] opacity-75 capitalize mt-0.5 pl-4">
+                                <div
+                                  className={`text-[10px] opacity-75 capitalize mt-0.5 ${
+                                    layoutPickerReorderMode ? 'pl-4' : ''
+                                  }`}
+                                >
                                   {lay.category}
                                   {lay.languageTag ? ` · ${lay.languageTag.toUpperCase()}` : ''}
                                 </div>

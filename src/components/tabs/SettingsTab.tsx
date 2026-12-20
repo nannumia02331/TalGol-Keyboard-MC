@@ -925,9 +925,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               <h2 className="text-sm sm:text-base font-bold text-slate-900">
                 Language &amp; Layout Indicator
               </h2>
-              <p className="text-[11px] text-slate-600">
-                বাংলা লেআউটে Spacebar-এর উপরের ডান কোনায় color point দেখান
-              </p>
             </div>
           </div>
           <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/80 border border-emerald-200/80 text-emerald-800 text-[11px] font-semibold shrink-0">
@@ -946,9 +943,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               <div>
                 <div className="text-sm font-semibold text-slate-900">
                   Show Indicator Dot on Spacebar
-                </div>
-                <div className="text-[11px] text-slate-500">
-                  Default হিসেবে ON থাকবে এবং প্রতিটি বাংলা লেআউটের জন্য আলাদা রং বেছে নিতে পারবেন
                 </div>
               </div>
               <input

@@ -104,6 +104,66 @@ export function sanitizeBanglishEntry(
   return { banglish, bangla };
 }
 
+export function expandBanglishEntries(
+  rawBanglish: string,
+  rawBangla: string
+): BanglishDictEntry[] {
+  const banglish = (rawBanglish || '')
+    .trim()
+    .replace(EDGE_PUNCTUATION_RE, '')
+    .toLowerCase();
+  if (!banglish || !/^[a-z]{1,}$/i.test(banglish) || /\s/.test(banglish)) {
+    return [];
+  }
+  const parts = (rawBangla || '').split(/[,،|]+/);
+  const out: BanglishDictEntry[] = [];
+  const seen = new Set<string>();
+  for (const part of parts) {
+    const bangla = normalizeBengaliDictWord(part.trim());
+    if (!bangla || seen.has(bangla)) continue;
+    seen.add(bangla);
+    out.push({ banglish, bangla });
+  }
+  return out;
+}
+
+export function parseBulkDictionaryInput(
+  rawText: string,
+  mode: 'bn' | 'en' | 'banglish'
+): { words: string[]; banglishEntries: BanglishDictEntry[] } {
+  const lines = (rawText || '').split(/\r?\n/);
+  if (mode === 'banglish') {
+    const banglishEntries: BanglishDictEntry[] = [];
+    const seen = new Set<string>();
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      const eqIdx = trimmed.indexOf('=');
+      if (eqIdx <= 0) continue;
+      const left = trimmed.slice(0, eqIdx).trim();
+      const right = trimmed.slice(eqIdx + 1).trim();
+      for (const entry of expandBanglishEntries(left, right)) {
+        const key = `${entry.banglish}::${entry.bangla}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        banglishEntries.push(entry);
+      }
+    }
+    return { words: [], banglishEntries };
+  }
+  const words: string[] = [];
+  const seen = new Set<string>();
+  for (const line of lines) {
+    const clean = sanitizeDictionaryCandidate(line.trim(), mode);
+    if (!clean || clean.lang !== mode) continue;
+    const key = normalizeDictLookupKey(clean.word, mode);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    words.push(clean.word);
+  }
+  return { words, banglishEntries: [] };
+}
+
 export function extractTrailingBanglishWord(beforeText: string): string | null {
   if (!beforeText) return null;
   if (/[\s\n\r\t]$/.test(beforeText)) return null;
@@ -149,12 +209,14 @@ export function loadUserDictionaryFromStorage(): UserDictionaryStore {
         if (!item || typeof item !== 'object') continue;
         const rec = item as Partial<BanglishDictEntry>;
         if (typeof rec.banglish !== 'string' || typeof rec.bangla !== 'string') continue;
-        const clean = sanitizeBanglishEntry(rec.banglish, rec.bangla);
-        if (!clean) continue;
-        const pairKey = `${clean.banglish}::${clean.bangla}`;
-        if (seen.has(pairKey)) continue;
-        seen.add(pairKey);
-        out.push(clean);
+        const expanded = expandBanglishEntries(rec.banglish, rec.bangla);
+        for (const clean of expanded) {
+          const pairKey = `${clean.banglish}::${clean.bangla}`;
+          if (seen.has(pairKey)) continue;
+          seen.add(pairKey);
+          out.push(clean);
+          if (out.length >= MAX_USER_DICTIONARY_WORDS_PER_LANG) break;
+        }
         if (out.length >= MAX_USER_DICTIONARY_WORDS_PER_LANG) break;
       }
       return out;

@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createEmptyUserDictionary,
+  expandBanglishEntries,
   extractTrailingBanglishWord,
   extractTrailingWordCandidate,
   filterUserBanglishSuggestions,
@@ -9,6 +10,7 @@ import {
   insertBanglishEntryIntoStore,
   insertWordIntoStore,
   normalizeDictLookupKey,
+  parseBulkDictionaryInput,
   sanitizeBanglishEntry,
   sanitizeDictionaryCandidate,
 } from './userDictionary';
@@ -131,5 +133,28 @@ describe('userDictionary', () => {
       'নামতা',
       'নামটা',
     ]);
+  });
+
+  it('expands comma-separated Banglish entries and parses bulk dictionary lines', () => {
+    assert.deepEqual(expandBanglishEntries('namta', 'নামতা, নামটা'), [
+      { banglish: 'namta', bangla: 'নামতা' },
+      { banglish: 'namta', bangla: 'নামটা' },
+    ]);
+    assert.deepEqual(parseBulkDictionaryInput('namta=নামতা,নামটা\nami=আমি\nbadline', 'banglish'), {
+      words: [],
+      banglishEntries: [
+        { banglish: 'namta', bangla: 'নামতা' },
+        { banglish: 'namta', bangla: 'নামটা' },
+        { banglish: 'ami', bangla: 'আমি' },
+      ],
+    });
+    assert.deepEqual(parseBulkDictionaryInput('বাংলা\nকলম\n123\n', 'bn'), {
+      words: ['বাংলা', 'কলম'],
+      banglishEntries: [],
+    });
+    assert.deepEqual(parseBulkDictionaryInput('hello\nworld\n', 'en'), {
+      words: ['hello', 'world'],
+      banglishEntries: [],
+    });
   });
 });

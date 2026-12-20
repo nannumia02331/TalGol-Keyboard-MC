@@ -335,18 +335,6 @@ public class MainActivity extends Activity {
         try {
             File base = new File(Environment.getExternalStorageDirectory(), "TalGol");
             String[] subs = new String[]{
-                    "theme",
-                    "layout",
-                    "layout/main",
-                    "layout/custom",
-                    "layout/edit",
-                    "layout/numpad",
-                    "layout/numpad_bengali",
-                    "layout/symbol_1",
-                    "layout/symbol_2",
-                    "layout/calculator",
-                    "layout/layout_switcher",
-                    "sitting",
                     "backup",
                     "backup/theme",
                     "backup/layout",
@@ -441,13 +429,13 @@ public class MainActivity extends Activity {
 
     private String sanitizeFolder(String folderType) {
         if (folderType == null || folderType.trim().isEmpty()) {
-            return "sitting";
+            return "backup/settings";
         }
         String raw = folderType.trim().replace('\\', '/');
         if (raw.toLowerCase(Locale.US).startsWith("talgol/")) {
             raw = raw.substring("talgol/".length());
         } else if (raw.equalsIgnoreCase("talgol")) {
-            return "layout";
+            return "backup/layout";
         }
         String[] parts = raw.split("/");
         StringBuilder sb = new StringBuilder();
@@ -460,8 +448,10 @@ public class MainActivity extends Activity {
             sb.append(clean);
         }
         String result = sb.toString();
-        if (result.isEmpty()) return "sitting";
-        if ("settings".equalsIgnoreCase(result)) return "sitting";
+        if (result.isEmpty()) return "backup/settings";
+        if ("settings".equalsIgnoreCase(result) || "sitting".equalsIgnoreCase(result)) return "backup/settings";
+        if ("layout".equalsIgnoreCase(result)) return "backup/layout";
+        if ("theme".equalsIgnoreCase(result)) return "backup/theme";
         return result;
     }
 
@@ -1014,7 +1004,7 @@ public class MainActivity extends Activity {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         Uri initialUri = Uri.parse(
                                 "content://com.android.externalstorage.documents/document/"
-                                        + Uri.encode("primary:TalGol/layout")
+                                        + Uri.encode("primary:TalGol/backup")
                         );
                         intent.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, initialUri);
                     }

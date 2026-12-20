@@ -3,12 +3,14 @@ import { getNativeImeConnection } from './androidBridge';
 import {
   BanglishDictEntry,
   createEmptyUserDictionary,
+  expandBanglishEntries,
   filterUserBanglishSuggestions,
   filterUserDictionarySuggestions,
   insertBanglishEntryIntoStore,
   insertWordIntoStore,
   loadUserDictionaryFromStorage,
   normalizeDictLookupKey,
+  parseBulkDictionaryInput,
   sanitizeDictionaryCandidate,
   saveUserDictionaryToStorage,
   UserDictionaryStore,
@@ -225,6 +227,90 @@ export function exportUserDictionaryData(
   };
 }
 
+function extractDictionaryArraysFromPayload(payload: unknown): {
+  hasBn: boolean;
+  hasEn: boolean;
+  hasBanglish: boolean;
+  bnList: unknown[];
+  enList: unknown[];
+  banglishList: unknown[];
+} {
+  if (!payload || typeof payload !== 'object') {
+    throw new Error('Invalid dictionary backup JSON');
+  }
+
+  // Case 1: Bare JSON array (e.g. [{ "banglish": "namta", "bangla": "নামতা,নামটা" }, ...])
+  if (Array.isArray(payload)) {
+    const looksBanglish = payload.some(
+      (item) =>
+        item &&
+        typeof item === 'object' &&
+        typeof (item as Partial<BanglishDictEntry>).banglish === 'string' &&
+        typeof (item as Partial<BanglishDictEntry>).bangla === 'string'
+    );
+    if (looksBanglish) {
+      return {
+        hasBn: false,
+        hasEn: false,
+        hasBanglish: true,
+        bnList: [],
+        enList: [],
+        banglishList: payload,
+      };
+    }
+    throw new Error('No Bengali, English, or Banglish word arrays found');
+  }
+
+  const obj = payload as Record<string, unknown>;
+
+  // Case 2: Single Banglish object ({ "banglish": "namta", "bangla": "নামতা,নামটা" })
+  if (typeof obj.banglish === 'string' && typeof obj.bangla === 'string') {
+    return {
+      hasBn: false,
+      hasEn: false,
+      hasBanglish: true,
+      bnList: [],
+      enList: [],
+      banglishList: [obj],
+    };
+  }
+
+  const wordsObj = (obj.words && typeof obj.words === 'object' ? obj.words : obj) as Record<
+    string,
+    unknown
+  >;
+
+  const bnList = Array.isArray(wordsObj.bn) ? wordsObj.bn : [];
+  const enList = Array.isArray(wordsObj.en) ? wordsObj.en : [];
+  const rawBanglish = Array.isArray(wordsObj.banglish)
+    ? wordsObj.banglish
+    : Array.isArray(wordsObj.entries)
+    ? wordsObj.entries
+    : Array.isArray(obj.entries)
+    ? obj.entries
+    : [];
+
+  const hasBn = Array.isArray(wordsObj.bn);
+  const hasEn = Array.isArray(wordsObj.en);
+  const hasBanglish =
+    Array.isArray(wordsObj.banglish) ||
+    Array.isArray(wordsObj.entries) ||
+    Array.isArray(obj.entries);
+
+  if (!hasBn && !hasEn && !hasBanglish) {
+    throw new Error('No Bengali, English, or Banglish word arrays found');
+  }
+
+  return {
+    hasBn,
+    hasEn,
+    hasBanglish,
+    bnList,
+    enList,
+    banglishList: rawBanglish,
+  };
+}
+
 export function importUserDictionaryData(payload: unknown): {
   addedBn: number;
   addedEn: number;
@@ -233,21 +319,8 @@ export function importUserDictionaryData(payload: unknown): {
   totalEn: number;
   totalBanglish: number;
 } {
-  if (!payload || typeof payload !== 'object') {
-    throw new Error('Invalid dictionary backup JSON');
-  }
-  const obj = payload as Record<string, unknown>;
-  const wordsObj = (obj.words && typeof obj.words === 'object' ? obj.words : obj) as Record<
-    string,
-    unknown
-  >;
-
-  const hasBn = Array.isArray(wordsObj.bn);
-  const hasEn = Array.isArray(wordsObj.en);
-  const hasBanglish = Array.isArray(wordsObj.banglish);
-  if (!hasBn && !hasEn && !hasBanglish) {
-    throw new Error('No Bengali, English, or Banglish word arrays found');
-  }
+  const { hasBn, hasEn, hasBanglish, bnList, enList, banglishList } =
+    extractDictionaryArraysFromPayload(payload);
 
   let store = ensureUserDictLoaded();
   let addedBn = 0;
@@ -255,8 +328,7 @@ export function importUserDictionaryData(payload: unknown): {
   let addedBanglish = 0;
   const nativeConn = getNativeImeConnection();
 
-  const ingest = (list: unknown, lang: DictLang) => {
-    if (!Array.isArray(list)) return;
+  const ingest = (list: unknown[], lang: DictLang) => {
     for (const rawItem of list) {
       if (typeof rawItem !== 'string') continue;
       const res = insertWordIntoStore(store, lang, rawItem);
@@ -275,17 +347,20 @@ export function importUserDictionaryData(payload: unknown): {
     }
   };
 
-  if (hasBn) ingest(wordsObj.bn, 'bn');
-  if (hasEn) ingest(wordsObj.en, 'en');
-  if (hasBanglish && Array.isArray(wordsObj.banglish)) {
-    for (const rawItem of wordsObj.banglish) {
+  if (hasBn) ingest(bnList, 'bn');
+  if (hasEn) ingest(enList, 'en');
+  if (hasBanglish) {
+    for (const rawItem of banglishList) {
       if (!rawItem || typeof rawItem !== 'object') continue;
       const rec = rawItem as Partial<BanglishDictEntry>;
       if (typeof rec.banglish !== 'string' || typeof rec.bangla !== 'string') continue;
-      const res = insertBanglishEntryIntoStore(store, rec.banglish, rec.bangla);
-      if (res.added) {
-        store = res.nextStore;
-        addedBanglish += 1;
+      const expanded = expandBanglishEntries(rec.banglish, rec.bangla);
+      for (const item of expanded) {
+        const res = insertBanglishEntryIntoStore(store, item.banglish, item.bangla);
+        if (res.added) {
+          store = res.nextStore;
+          addedBanglish += 1;
+        }
       }
     }
   }
@@ -309,27 +384,13 @@ export function replaceUserDictionaryData(payload: unknown): {
   totalEn: number;
   totalBanglish: number;
 } {
-  if (!payload || typeof payload !== 'object') {
-    throw new Error('Invalid dictionary backup JSON');
-  }
-  const obj = payload as Record<string, unknown>;
-  const wordsObj = (obj.words && typeof obj.words === 'object' ? obj.words : obj) as Record<
-    string,
-    unknown
-  >;
-
-  const hasBn = Array.isArray(wordsObj.bn);
-  const hasEn = Array.isArray(wordsObj.en);
-  const hasBanglish = Array.isArray(wordsObj.banglish);
-  if (!hasBn && !hasEn && !hasBanglish) {
-    throw new Error('No Bengali, English, or Banglish word arrays found');
-  }
+  const { hasBn, hasEn, hasBanglish, bnList, enList, banglishList } =
+    extractDictionaryArraysFromPayload(payload);
 
   let nextStore = createEmptyUserDictionary();
   const nativeConn = getNativeImeConnection();
 
-  const ingest = (list: unknown, lang: DictLang) => {
-    if (!Array.isArray(list)) return;
+  const ingest = (list: unknown[], lang: DictLang) => {
     for (const rawItem of list) {
       if (typeof rawItem !== 'string') continue;
       const res = insertWordIntoStore(nextStore, lang, rawItem);
@@ -346,16 +407,19 @@ export function replaceUserDictionaryData(payload: unknown): {
     }
   };
 
-  if (hasBn) ingest(wordsObj.bn, 'bn');
-  if (hasEn) ingest(wordsObj.en, 'en');
-  if (hasBanglish && Array.isArray(wordsObj.banglish)) {
-    for (const rawItem of wordsObj.banglish) {
+  if (hasBn) ingest(bnList, 'bn');
+  if (hasEn) ingest(enList, 'en');
+  if (hasBanglish) {
+    for (const rawItem of banglishList) {
       if (!rawItem || typeof rawItem !== 'object') continue;
       const rec = rawItem as Partial<BanglishDictEntry>;
       if (typeof rec.banglish !== 'string' || typeof rec.bangla !== 'string') continue;
-      const res = insertBanglishEntryIntoStore(nextStore, rec.banglish, rec.bangla);
-      if (res.added) {
-        nextStore = res.nextStore;
+      const expanded = expandBanglishEntries(rec.banglish, rec.bangla);
+      for (const item of expanded) {
+        const res = insertBanglishEntryIntoStore(nextStore, item.banglish, item.bangla);
+        if (res.added) {
+          nextStore = res.nextStore;
+        }
       }
     }
   }
@@ -368,6 +432,57 @@ export function replaceUserDictionaryData(payload: unknown): {
     totalBn: nextStore.bn.length,
     totalEn: nextStore.en.length,
     totalBanglish: (nextStore.banglish ?? []).length,
+  };
+}
+
+export function addBulkWordsToDictionary(
+  mode: 'bn' | 'en' | 'banglish',
+  rawText: string
+): {
+  added: number;
+  totalBn: number;
+  totalEn: number;
+  totalBanglish: number;
+} {
+  const parsed = parseBulkDictionaryInput(rawText, mode);
+  let store = ensureUserDictLoaded();
+  let added = 0;
+  const nativeConn = getNativeImeConnection();
+
+  if (mode === 'banglish') {
+    for (const item of parsed.banglishEntries) {
+      const res = insertBanglishEntryIntoStore(store, item.banglish, item.bangla);
+      if (res.added) {
+        store = res.nextStore;
+        added += 1;
+      }
+    }
+  } else {
+    for (const word of parsed.words) {
+      const res = insertWordIntoStore(store, mode, word);
+      if (res.added && res.word) {
+        store = res.nextStore;
+        added += 1;
+        if (nativeConn?.addUserWord) {
+          try {
+            nativeConn.addUserWord(mode, res.word);
+          } catch {
+            // ignore native sync error
+          }
+        }
+      }
+    }
+  }
+
+  userDictStore = store;
+  saveUserDictionaryToStorage(store);
+  notifyDbReady();
+
+  return {
+    added,
+    totalBn: store.bn.length,
+    totalEn: store.en.length,
+    totalBanglish: (store.banglish ?? []).length,
   };
 }
 
