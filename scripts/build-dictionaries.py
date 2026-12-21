@@ -1,3 +1,4 @@
+import argparse
 import math
 import os
 import re
@@ -10,6 +11,8 @@ os.makedirs(DB_DIR, exist_ok=True)
 
 GOOGLE_10K_URL = "https://raw.githubusercontent.com/first20hours/google-10000-english/master/google-10000-english-no-swears.txt"
 GOOGLE_20K_URL = "https://raw.githubusercontent.com/first20hours/google-10000-english/master/20k.txt"
+EN_FREQ_50K_URL = "https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/en/en_50k.txt"
+EN_ENABLE1_URL = "https://raw.githubusercontent.com/dolph/dictionary/master/enable1.txt"
 BN_FREQ_50K_URL = "https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/bn/bn_50k.txt"
 BN_DICT_40K_URL = "https://raw.githubusercontent.com/MinhasKamal/BengaliDictionary/master/BengaliWordList_40.txt"
 
@@ -685,125 +688,181 @@ BENGALI_GENERAL = [
 
 
 def main() -> None:
-    # ===== Build Rich English.db (~20k+ words with missing-letter skeletons) =====
-    en_rows: list[tuple[str, str, int]] = []
-    for idx, w in enumerate(ENGLISH_CORE_HIGH):
-        freq = 1000 - min(idx, 200)
-        en_rows.append((w, english_skeleton(w), freq))
-    for idx, w in enumerate(ENGLISH_EXTRA_MODERN):
-        freq = 920 - min(idx, 180)
-        en_rows.append((w, english_skeleton(w), freq))
-    for idx, w in enumerate(ENGLISH_GENERAL):
-        freq = 760 - min(idx // 4, 240)
-        en_rows.append((w, english_skeleton(w), freq))
+    parser = argparse.ArgumentParser(description="Build TalGol word suggestion SQLite DBs")
+    parser.add_argument("--english-only", action="store_true", help="Only rebuild English.db")
+    parser.add_argument("--bengali-only", action="store_true", help="Only rebuild bengali.db")
+    args = parser.parse_args()
 
-    try:
-        g10 = fetch_text(GOOGLE_10K_URL).splitlines()
-        total = max(1, len(g10))
-        added_10 = 0
-        for rank, line in enumerate(g10):
-            w = line.strip().lower()
-            if not w or not ENGLISH_VALID_RE.match(w):
-                continue
-            if w in ENGLISH_BLOCKLIST:
-                continue
-            if len(w) == 1 and w not in {"a", "i"}:
-                continue
-            if len(w) > 26:
-                continue
-            # Rank curve: top words ~900 down to ~350
-            ratio = rank / total
-            freq = int(900 - 550 * (ratio ** 0.72))
-            en_rows.append((w, english_skeleton(w), max(350, freq)))
-            added_10 += 1
-        print(f"Loaded {added_10} English words from google-10k")
-    except Exception as exc:
-        print(f"Warning: could not fetch google-10k: {exc}")
+    build_en = not args.bengali_only
+    build_bn = not args.english_only
 
-    try:
-        g20 = fetch_text(GOOGLE_20K_URL).splitlines()
-        total = max(1, len(g20))
-        added_20 = 0
-        for rank, line in enumerate(g20):
-            w = line.strip().lower()
-            if not w or not ENGLISH_VALID_RE.match(w):
-                continue
-            if w in ENGLISH_BLOCKLIST:
-                continue
-            if len(w) < 2 or len(w) > 26:
-                continue
-            ratio = rank / total
-            freq = int(520 - 390 * ratio)
-            en_rows.append((w, english_skeleton(w), max(120, freq)))
-            added_20 += 1
-        print(f"Loaded {added_20} English words from google-20k")
-    except Exception as exc:
-        print(f"Warning: could not fetch google-20k: {exc}")
+    if build_en:
+        # ===== Build Rich English.db (~175k+ words with missing-letter skeletons & corpus frequencies) =====
+        en_rows: list[tuple[str, str, int]] = []
+        for idx, w in enumerate(ENGLISH_CORE_HIGH):
+            freq = 1000 - min(idx, 200)
+            en_rows.append((w, english_skeleton(w), freq))
+        for idx, w in enumerate(ENGLISH_EXTRA_MODERN):
+            freq = 920 - min(idx, 180)
+            en_rows.append((w, english_skeleton(w), freq))
+        for idx, w in enumerate(ENGLISH_GENERAL):
+            freq = 760 - min(idx // 4, 240)
+            en_rows.append((w, english_skeleton(w), freq))
 
-    build_sqlite_db(os.path.join(DB_DIR, "English.db"), en_rows, is_english=True)
+        try:
+            g10 = fetch_text(GOOGLE_10K_URL).splitlines()
+            total = max(1, len(g10))
+            added_10 = 0
+            for rank, line in enumerate(g10):
+                w = line.strip().lower()
+                if not w or not ENGLISH_VALID_RE.match(w):
+                    continue
+                if w in ENGLISH_BLOCKLIST:
+                    continue
+                if len(w) == 1 and w not in {"a", "i"}:
+                    continue
+                if len(w) > 26:
+                    continue
+                ratio = rank / total
+                freq = int(900 - 550 * (ratio ** 0.72))
+                en_rows.append((w, english_skeleton(w), max(350, freq)))
+                added_10 += 1
+            print(f"Loaded {added_10} English words from google-10k")
+        except Exception as exc:
+            print(f"Warning: could not fetch google-10k: {exc}")
 
-    # ===== Build Rich bengali.db (~35k+ precomposed-normalized Bengali words) =====
-    bn_rows: list[tuple[str, str, int]] = []
-    for idx, w in enumerate(BENGALI_CORE_HIGH):
-        nw = normalize_bengali_word(w)
-        if not nw:
-            continue
-        freq = 1000 - min(idx, 200)
-        bn_rows.append((nw, bengali_skeleton(nw), freq))
-    for idx, w in enumerate(BENGALI_GENERAL):
-        nw = normalize_bengali_word(w)
-        if not nw:
-            continue
-        freq = 780 - min(idx // 2, 180)
-        bn_rows.append((nw, bengali_skeleton(nw), freq))
+        try:
+            g20 = fetch_text(GOOGLE_20K_URL).splitlines()
+            total = max(1, len(g20))
+            added_20 = 0
+            for rank, line in enumerate(g20):
+                w = line.strip().lower()
+                if not w or not ENGLISH_VALID_RE.match(w):
+                    continue
+                if w in ENGLISH_BLOCKLIST:
+                    continue
+                if len(w) < 2 or len(w) > 26:
+                    continue
+                ratio = rank / total
+                freq = int(520 - 300 * ratio)
+                en_rows.append((w, english_skeleton(w), max(220, freq)))
+                added_20 += 1
+            print(f"Loaded {added_20} English words from google-20k")
+        except Exception as exc:
+            print(f"Warning: could not fetch google-20k: {exc}")
 
-    try:
-        bn_freq_lines = fetch_text(BN_FREQ_50K_URL).splitlines()
-        added_bn_freq = 0
-        max_log = 1.0
-        parsed_bn: list[tuple[str, int]] = []
-        for line in bn_freq_lines:
-            parts = line.strip().split()
-            if len(parts) < 2:
-                continue
-            raw_word = normalize_bengali_word(parts[0])
-            if not is_valid_bengali_word(raw_word):
-                continue
-            try:
-                count = int(parts[1])
-            except ValueError:
-                continue
-            if count < 4:
-                continue
-            parsed_bn.append((raw_word, count))
-        if parsed_bn:
-            max_log = max(1.0, math.log1p(parsed_bn[0][1]))
-        for raw_word, count in parsed_bn:
-            # Map real log frequency to 260..920
-            norm = math.log1p(count) / max_log
-            freq = int(260 + 660 * (norm ** 0.85))
-            bn_rows.append((raw_word, bengali_skeleton(raw_word), min(920, max(260, freq))))
-            added_bn_freq += 1
-        print(f"Loaded {added_bn_freq} Bengali words from bn_50k")
-    except Exception as exc:
-        print(f"Warning: could not fetch bn_50k: {exc}")
+        try:
+            en_freq_lines = fetch_text(EN_FREQ_50K_URL).splitlines()
+            parsed_en: list[tuple[str, int]] = []
+            for line in en_freq_lines:
+                parts = line.strip().split()
+                if len(parts) < 2:
+                    continue
+                w = parts[0].strip().lower()
+                if not ENGLISH_VALID_RE.match(w) or w in ENGLISH_BLOCKLIST:
+                    continue
+                if len(w) < 2 or len(w) > 24:
+                    continue
+                if len(w) >= 3 and not re.search(r"[aeiouy]", w):
+                    continue
+                try:
+                    count = int(parts[1])
+                except ValueError:
+                    continue
+                if count < 5:
+                    continue
+                parsed_en.append((w, count))
+            max_log = max(1.0, math.log1p(parsed_en[0][1])) if parsed_en else 1.0
+            for w, count in parsed_en:
+                norm = math.log1p(count) / max_log
+                freq = int(240 + 640 * (norm ** 0.85))
+                en_rows.append((w, english_skeleton(w), min(880, max(240, freq))))
+            print(f"Loaded {len(parsed_en)} English words from en_50k")
+        except Exception as exc:
+            print(f"Warning: could not fetch en_50k: {exc}")
 
-    try:
-        bn_dict_lines = fetch_text(BN_DICT_40K_URL).splitlines()
-        added_bn_dict = 0
-        for idx, line in enumerate(bn_dict_lines):
-            raw_word = normalize_bengali_word(line)
-            if not is_valid_bengali_word(raw_word):
-                continue
-            # Lower baseline so real-world frequent words rank above rare dictionary entries
-            freq = max(120, 230 - min(idx // 400, 100))
-            bn_rows.append((raw_word, bengali_skeleton(raw_word), freq))
-            added_bn_dict += 1
-        print(f"Loaded {added_bn_dict} Bengali words from BengaliWordList_40")
-    except Exception as exc:
-        print(f"Warning: could not fetch BengaliWordList_40: {exc}")
+        try:
+            enable1_lines = fetch_text(EN_ENABLE1_URL).splitlines()
+            added_enable1 = 0
+            for line in enable1_lines:
+                w = line.strip().lower()
+                if not w or not ENGLISH_VALID_RE.match(w) or w in ENGLISH_BLOCKLIST:
+                    continue
+                if len(w) < 2 or len(w) > 24:
+                    continue
+                # Baseline dictionary frequency (common words in google/en_50k rank higher)
+                freq = 160 if len(w) <= 8 else 130
+                en_rows.append((w, english_skeleton(w), freq))
+                added_enable1 += 1
+            print(f"Loaded {added_enable1} English words from enable1")
+        except Exception as exc:
+            print(f"Warning: could not fetch enable1: {exc}")
 
-    build_sqlite_db(os.path.join(DB_DIR, "bengali.db"), bn_rows, is_english=False)
+        build_sqlite_db(os.path.join(DB_DIR, "English.db"), en_rows, is_english=True)
+
+    if build_bn:
+        # ===== Build Rich bengali.db (~35k+ precomposed-normalized Bengali words) =====
+        bn_rows: list[tuple[str, str, int]] = []
+        for idx, w in enumerate(BENGALI_CORE_HIGH):
+            nw = normalize_bengali_word(w)
+            if not nw:
+                continue
+            freq = 1000 - min(idx, 200)
+            bn_rows.append((nw, bengali_skeleton(nw), freq))
+        for idx, w in enumerate(BENGALI_GENERAL):
+            nw = normalize_bengali_word(w)
+            if not nw:
+                continue
+            freq = 780 - min(idx // 2, 180)
+            bn_rows.append((nw, bengali_skeleton(nw), freq))
+
+        try:
+            bn_freq_lines = fetch_text(BN_FREQ_50K_URL).splitlines()
+            added_bn_freq = 0
+            max_log = 1.0
+            parsed_bn: list[tuple[str, int]] = []
+            for line in bn_freq_lines:
+                parts = line.strip().split()
+                if len(parts) < 2:
+                    continue
+                raw_word = normalize_bengali_word(parts[0])
+                if not is_valid_bengali_word(raw_word):
+                    continue
+                try:
+                    count = int(parts[1])
+                except ValueError:
+                    continue
+                if count < 4:
+                    continue
+                parsed_bn.append((raw_word, count))
+            if parsed_bn:
+                max_log = max(1.0, math.log1p(parsed_bn[0][1]))
+            for raw_word, count in parsed_bn:
+                # Map real log frequency to 260..920
+                norm = math.log1p(count) / max_log
+                freq = int(260 + 660 * (norm ** 0.85))
+                bn_rows.append((raw_word, bengali_skeleton(raw_word), min(920, max(260, freq))))
+                added_bn_freq += 1
+            print(f"Loaded {added_bn_freq} Bengali words from bn_50k")
+        except Exception as exc:
+            print(f"Warning: could not fetch bn_50k: {exc}")
+
+        try:
+            bn_dict_lines = fetch_text(BN_DICT_40K_URL).splitlines()
+            added_bn_dict = 0
+            for idx, line in enumerate(bn_dict_lines):
+                raw_word = normalize_bengali_word(line)
+                if not is_valid_bengali_word(raw_word):
+                    continue
+                # Lower baseline so real-world frequent words rank above rare dictionary entries
+                freq = max(120, 230 - min(idx // 400, 100))
+                bn_rows.append((raw_word, bengali_skeleton(raw_word), freq))
+                added_bn_dict += 1
+            print(f"Loaded {added_bn_dict} Bengali words from BengaliWordList_40")
+        except Exception as exc:
+            print(f"Warning: could not fetch BengaliWordList_40: {exc}")
+
+        build_sqlite_db(os.path.join(DB_DIR, "bengali.db"), bn_rows, is_english=False)
 
 
 if __name__ == "__main__":

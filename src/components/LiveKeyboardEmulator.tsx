@@ -66,7 +66,6 @@ import {
   KeyboardKey,
   KeyboardLayout,
   LayoutBackgroundConfig,
-  LayoutCharClasses,
   LongPressAction,
   PandoraAnimatedConfig,
   PopupStickerStyle,
@@ -97,7 +96,9 @@ import { resolveKeyCustomDesignStyle } from '../utils/keyXmlParser';
 import {
   createNextTapState,
   MultiTapHistoryEntry,
-  resolveMultiTapBaseOutput,
+  parseTriggerTokens,
+  resolveContextualKeyOutput,
+  resolveTapWithConditionPriority,
 } from '../utils/multiTapLogic';
 import {
   evaluateMathExpression,
@@ -289,17 +290,6 @@ interface VoiceRange {
   value: string;
 }
 
-function parseTriggerTokens(raw: string): string[] {
-  if (!raw) return [];
-  if (raw.includes(',') || raw.includes('|')) {
-    return raw
-      .split(/[,|]+/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-  }
-  return [raw];
-}
-
 function resolveSuggestionFont(
   spec: string | undefined,
   customFonts: CustomFontAsset[]
@@ -313,193 +303,6 @@ function resolveSuggestionFont(
     }
   }
   return spec;
-}
-
-interface ContextualOutputResolution {
-  output: string;
-  replacePrevChars: number;
-}
-
-function resolveContextualKeyOutput(
-  key: KeyboardKey,
-  beforeCursor: string,
-  charClasses?: LayoutCharClasses,
-  tapCount: 1 | 2 | 3 = 1,
-  isShiftActive = false
-): ContextualOutputResolution | null {
-  const b = isShiftActive ? key.shiftBehavior : key.behavior;
-  if (!b) return null;
-
-  const tapKey = tapCount === 3 ? 'triple' : tapCount === 2 ? 'double' : 'single';
-
-  // 0. Exact preceding specific characters rule (নির্দিষ্ট বর্ণ বা বর্ণসমষ্টির পরে S/D/T + Keep/Replace Prev)
-  if (b.afterCharRules && b.afterCharRules.length > 0 && beforeCursor.length > 0) {
-    for (const rule of b.afterCharRules) {
-      if (!rule.chars) continue;
-      const triggers = parseTriggerTokens(rule.chars);
-      const matchedTrigger = triggers.find((t) => t.length > 0 && beforeCursor.endsWith(t));
-      if (!matchedTrigger) continue;
-
-      if (tapCount === 3) {
-        if (rule.tripleReplaceOutput) {
-          return { output: rule.tripleReplaceOutput, replacePrevChars: matchedTrigger.length };
-        }
-        if (rule.tripleOutput) {
-          return { output: rule.tripleOutput, replacePrevChars: 0 };
-        }
-      } else if (tapCount === 2) {
-        if (rule.doubleReplaceOutput) {
-          return { output: rule.doubleReplaceOutput, replacePrevChars: matchedTrigger.length };
-        }
-        if (rule.doubleOutput) {
-          return { output: rule.doubleOutput, replacePrevChars: 0 };
-        }
-      } else {
-        if (rule.replaceOutput) {
-          return { output: rule.replaceOutput, replacePrevChars: matchedTrigger.length };
-        }
-        if (rule.output) {
-          return {
-            output: rule.output,
-            replacePrevChars: rule.replacePrev ? matchedTrigger.length : 0,
-          };
-        }
-      }
-    }
-  }
-
-  const endsWithSpace = /[ \t]$/.test(beforeCursor);
-  const isWordStart =
-    beforeCursor.length === 0 ||
-    /[\s.,!?;:।'"()[\]{}\-—…/\\@#%&*+=<>~`]$/.test(beforeCursor);
-
-  // 1. Word Start (শব্দের শুরুতে Single / Double / Triple) & Sentence Start
-  if (isWordStart) {
-    if (tapCount === 3 && b.wordStartTriple) {
-      return { output: b.wordStartTriple, replacePrevChars: 0 };
-    }
-    if (tapCount === 2 && b.wordStartDouble) {
-      return { output: b.wordStartDouble, replacePrevChars: 0 };
-    }
-    if (tapCount === 1 && (b.wordStartSingle || b.atSentenceStart)) {
-      return { output: (b.wordStartSingle || b.atSentenceStart)!, replacePrevChars: 0 };
-    }
-  }
-
-  const isStartOrNewline =
-    beforeCursor.length === 0 || /^\s*$/.test(beforeCursor) || /\n[ \t]*$/.test(beforeCursor);
-  const isAfterSentenceEndSpace = /[.!?।][ \t]+$/.test(beforeCursor);
-  if (isStartOrNewline || isAfterSentenceEndSpace) {
-    if (tapCount === 1 && b.atSentenceStart) {
-      return { output: b.atSentenceStart, replacePrevChars: 0 };
-    }
-    if (isAfterSentenceEndSpace && b.afterPunctuation && tapCount === 1) {
-      return { output: b.afterPunctuation, replacePrevChars: 0 };
-    }
-    if (endsWithSpace && b.afterSpace && tapCount === 1) {
-      return { output: b.afterSpace, replacePrevChars: 0 };
-    }
-    return null;
-  }
-
-  // 2. After Punctuation
-  if (/[.,!?;:।'"()[\]{}\-—…/\\@#%&*+=<>~`][ \t]*$/.test(beforeCursor)) {
-    if (tapCount === 1 && b.afterPunctuation) {
-      return { output: b.afterPunctuation, replacePrevChars: 0 };
-    }
-    if (endsWithSpace && b.afterSpace && tapCount === 1) {
-      return { output: b.afterSpace, replacePrevChars: 0 };
-    }
-    return null;
-  }
-
-  const lastChar = beforeCursor.slice(-1);
-  if (!lastChar) return null;
-
-  // 2b. Directly After Spacebar
-  if (lastChar === ' ' || lastChar === '\t') {
-    return tapCount === 1 && b.afterSpace ? { output: b.afterSpace, replacePrevChars: 0 } : null;
-  }
-  if (/\s/.test(lastChar)) {
-    return null;
-  }
-
-  const isCustomKar = charClasses?.karcinho ? charClasses.karcinho.includes(lastChar) : false;
-  const isCustomVowel = charClasses?.vowels ? charClasses.vowels.includes(lastChar) : false;
-  const isCustomConsonant = charClasses?.consonants
-    ? charClasses.consonants.includes(lastChar)
-    : false;
-
-  const isKar = isCustomKar || (!charClasses?.karcinho && /[\u09BE-\u09CC\u09D7]/.test(lastChar));
-  const isVowel =
-    isCustomVowel ||
-    (!charClasses?.vowels && /[\u0985-\u0994\u098C\u09E0\u09E1aeiouAEIOU]/.test(lastChar));
-  const isConsonant =
-    isCustomConsonant ||
-    (!charClasses?.consonants &&
-      /[\u0995-\u09B9\u09CE\u09DC-\u09DF\u0981-\u0983\u09CDbcdfghjklmnpqrstvwxyzBCDFGHJKLMNPQRSTVWXYZ]/.test(
-        lastChar
-      ));
-
-  // 3. After Karcinho (Single / Double / Triple)
-  if (isKar) {
-    if (tapCount === 3 && b.afterKarcinhoTriple) {
-      return { output: b.afterKarcinhoTriple, replacePrevChars: 0 };
-    }
-    if (tapCount === 2 && b.afterKarcinhoDouble) {
-      return { output: b.afterKarcinhoDouble, replacePrevChars: 0 };
-    }
-    if (tapCount === 1) {
-      const out = b.afterKarcinhoSingle || b.afterKarcinho || b.afterVowelOrKar;
-      return out ? { output: out, replacePrevChars: 0 } : null;
-    }
-    return null;
-  }
-
-  // 4. After Vowel (Single / Double / Triple + Keep Prev vs Replace Prev)
-  if (isVowel) {
-    const cond = b.afterVowelCond?.[tapKey];
-    if (cond?.replacePrevOutput) {
-      return { output: cond.replacePrevOutput, replacePrevChars: lastChar.length };
-    }
-    if (cond?.output) {
-      return { output: cond.output, replacePrevChars: 0 };
-    }
-    if (tapCount === 3 && b.afterVowelTriple) {
-      return { output: b.afterVowelTriple, replacePrevChars: 0 };
-    }
-    if (tapCount === 2 && b.afterVowelDouble) {
-      return { output: b.afterVowelDouble, replacePrevChars: 0 };
-    }
-    if (tapCount === 1) {
-      const out = b.afterVowel || b.afterVowelOrKar;
-      return out ? { output: out, replacePrevChars: 0 } : null;
-    }
-    return null;
-  }
-
-  // 5. After Consonant (Single / Double / Triple + Keep Prev vs Replace Prev)
-  if (isConsonant) {
-    const cond = b.afterConsonantCond?.[tapKey];
-    if (cond?.replacePrevOutput) {
-      return { output: cond.replacePrevOutput, replacePrevChars: lastChar.length };
-    }
-    if (cond?.output) {
-      return { output: cond.output, replacePrevChars: 0 };
-    }
-    if (tapCount === 3 && b.afterConsonantTriple) {
-      return { output: b.afterConsonantTriple, replacePrevChars: 0 };
-    }
-    if (tapCount === 2 && b.afterConsonantDouble) {
-      return { output: b.afterConsonantDouble, replacePrevChars: 0 };
-    }
-    if (tapCount === 1 && b.afterConsonant) {
-      return { output: b.afterConsonant, replacePrevChars: 0 };
-    }
-    return null;
-  }
-
-  return null;
 }
 
 function reconcileVoiceRanges(
@@ -771,6 +574,17 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
     banglish: string;
     bangla: string;
   } | null>(null);
+  const [banglishPanelActiveField, setBanglishPanelActiveField] = useState<'bangla' | 'banglish'>(
+    'bangla'
+  );
+  const banglishAddDraftRef = useRef(banglishAddDraft);
+  banglishAddDraftRef.current = banglishAddDraft;
+  const banglishPanelActiveFieldRef = useRef(banglishPanelActiveField);
+  banglishPanelActiveFieldRef.current = banglishPanelActiveField;
+  const banglishDraftCursorRef = useRef<number>(0);
+  const banglishDraftAnchorRef = useRef<number | null>(null);
+  const banglishPanelBnInputRef = useRef<HTMLInputElement | null>(null);
+  const banglishPanelEnInputRef = useRef<HTMLInputElement | null>(null);
   const resolvedLayoutLangRef = useRef<'bn' | 'en'>('en');
   const [melodyPulse, setMelodyPulse] = useState<{ count: number; nonce: number } | null>(null);
   const melodyPulseTimerRef = useRef<number | null>(null);
@@ -1620,6 +1434,39 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
   );
 
   const applyCursorMove = useCallback((nextPos: number, prevPos?: number) => {
+    const activeBanglishDraft = banglishAddDraftRef.current;
+    if (activeBanglishDraft) {
+      const field = banglishPanelActiveFieldRef.current;
+      const curVal = activeBanglishDraft[field];
+      const clampedDraft = Math.max(0, Math.min(curVal.length, nextPos));
+      const originDraft = prevPos ?? banglishDraftCursorRef.current;
+      if (selectionModeRef.current) {
+        if (banglishDraftAnchorRef.current === null) {
+          banglishDraftAnchorRef.current = originDraft;
+        }
+      } else {
+        banglishDraftAnchorRef.current = null;
+      }
+      banglishDraftCursorRef.current = clampedDraft;
+      requestAnimationFrame(() => {
+        const inp =
+          field === 'bangla' ? banglishPanelBnInputRef.current : banglishPanelEnInputRef.current;
+        if (!inp) return;
+        isProgrammaticSelectionRef.current = true;
+        const activeMode = selectionModeRef.current;
+        const anchor = banglishDraftAnchorRef.current;
+        const s = activeMode && anchor !== null ? Math.min(anchor, clampedDraft) : clampedDraft;
+        const e = activeMode && anchor !== null ? Math.max(anchor, clampedDraft) : clampedDraft;
+        const dir: 'forward' | 'backward' =
+          activeMode && anchor !== null && clampedDraft < anchor ? 'backward' : 'forward';
+        inp.setSelectionRange(s, e, dir);
+        requestAnimationFrame(() => {
+          isProgrammaticSelectionRef.current = false;
+        });
+      });
+      return;
+    }
+
     const clamped = Math.max(0, Math.min(textRef.current.length, nextPos));
     const origin = prevPos ?? cursorRef.current;
     if (selectionModeRef.current) {
@@ -1653,6 +1500,11 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
 
   const moveCursorByStep = useCallback(
     (delta: -1 | 1) => {
+      if (banglishAddDraftRef.current) {
+        const prevDraftPos = banglishDraftCursorRef.current;
+        applyCursorMove(prevDraftPos + delta, prevDraftPos);
+        return;
+      }
       const nativeConn = imeOnlyMode ? getNativeImeConnection() : null;
       if (nativeConn?.performEditAction) {
         nativeConn.performEditAction(delta < 0 ? 'Left' : 'Right');
@@ -1725,6 +1577,84 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
         if (activeAiTarget === 'prompt') setAiPromptDraft(applyChunk);
         else setAiChatDraft(applyChunk);
         if (!isVoice) triggerReactiveTypingBoost(false);
+        return;
+      }
+
+      const activeBanglishDraft = banglishAddDraftRef.current;
+      if (activeBanglishDraft) {
+        const field = banglishPanelActiveFieldRef.current;
+        if (str === '\n') {
+          const en = activeBanglishDraft.banglish.trim();
+          const bn = activeBanglishDraft.bangla.trim();
+          if (en && bn) {
+            const added = addUserBanglishWord(en, bn);
+            setBanglishAddDraft(null);
+            if (added) {
+              showToast(`"${en} ➽ ${bn}" banglish database এ যুক্ত হয়েছে`);
+            }
+          }
+          return;
+        }
+        const curVal = activeBanglishDraft[field];
+        const curPos = Math.max(0, Math.min(curVal.length, banglishDraftCursorRef.current));
+        const curAnchor = banglishDraftAnchorRef.current;
+        const selStart =
+          curAnchor !== null
+            ? Math.min(curAnchor, curPos)
+            : Math.max(0, curPos - replaceBeforeCount);
+        const selEnd = curAnchor !== null ? Math.max(curAnchor, curPos) : curPos;
+        const rawBefore = curVal.slice(0, selStart);
+        const rawAfter = curVal.slice(selEnd);
+        const combined = rawBefore + str + rawAfter;
+        let nextCursor = selStart + str.length;
+        let finalFieldText = combined;
+
+        if (!isVoice) {
+          const ruled = applyCombinationRules(combined, nextCursor);
+          if (ruled.text !== combined) {
+            finalFieldText = ruled.text;
+            nextCursor = ruled.cursor;
+          }
+          if (activeLayout.keyModifyingRules) {
+            const modified = applyLayoutKeyModifyingRules(
+              finalFieldText,
+              nextCursor,
+              activeLayout.keyModifyingRules
+            );
+            if (modified.text !== finalFieldText) {
+              finalFieldText = modified.text;
+              nextCursor = modified.cursor;
+            }
+          }
+          if (activeLayout.replacingModule) {
+            const replaced = applyLayoutReplacingModule(
+              finalFieldText,
+              nextCursor,
+              activeLayout.replacingModule,
+              str
+            );
+            if (replaced.text !== finalFieldText) {
+              finalFieldText = replaced.text;
+              nextCursor = replaced.cursor;
+            }
+          }
+          triggerReactiveTypingBoost(false);
+        }
+
+        banglishDraftAnchorRef.current = null;
+        banglishDraftCursorRef.current = nextCursor;
+        setBanglishAddDraft((curr) => (curr ? { ...curr, [field]: finalFieldText } : curr));
+        requestAnimationFrame(() => {
+          const inp =
+            field === 'bangla' ? banglishPanelBnInputRef.current : banglishPanelEnInputRef.current;
+          if (inp) {
+            isProgrammaticSelectionRef.current = true;
+            inp.setSelectionRange(nextCursor, nextCursor);
+            requestAnimationFrame(() => {
+              isProgrammaticSelectionRef.current = false;
+            });
+          }
+        });
         return;
       }
 
@@ -1845,6 +1775,47 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
           if (activeAiTarget === 'prompt') setAiPromptDraft(trimLast);
           else setAiChatDraft(trimLast);
         }
+        return;
+      }
+
+      const activeBanglishDraft = banglishAddDraftRef.current;
+      if (activeBanglishDraft) {
+        const field = banglishPanelActiveFieldRef.current;
+        const curVal = activeBanglishDraft[field];
+        const curPos = Math.max(0, Math.min(curVal.length, banglishDraftCursorRef.current));
+        const curAnchor = banglishDraftAnchorRef.current;
+        let nextVal = curVal;
+        let nextCursor = curPos;
+        if (curAnchor !== null && curAnchor !== curPos) {
+          const s = Math.min(curAnchor, curPos);
+          const e = Math.max(curAnchor, curPos);
+          nextVal = curVal.slice(0, s) + curVal.slice(e);
+          nextCursor = s;
+        } else if (forward) {
+          if (curPos >= curVal.length) return;
+          nextVal = curVal.slice(0, curPos) + curVal.slice(curPos + 1);
+          nextCursor = curPos;
+        } else {
+          if (curPos <= 0) return;
+          const chars = Array.from(curVal.slice(0, curPos));
+          const removed = chars.pop() ?? '';
+          nextVal = chars.join('') + curVal.slice(curPos);
+          nextCursor = curPos - removed.length;
+        }
+        banglishDraftAnchorRef.current = null;
+        banglishDraftCursorRef.current = nextCursor;
+        setBanglishAddDraft((curr) => (curr ? { ...curr, [field]: nextVal } : curr));
+        requestAnimationFrame(() => {
+          const inp =
+            field === 'bangla' ? banglishPanelBnInputRef.current : banglishPanelEnInputRef.current;
+          if (inp) {
+            isProgrammaticSelectionRef.current = true;
+            inp.setSelectionRange(nextCursor, nextCursor);
+            requestAnimationFrame(() => {
+              isProgrammaticSelectionRef.current = false;
+            });
+          }
+        });
         return;
       }
 
@@ -2524,6 +2495,13 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
         }
         case 'Clear':
         case 'delete all':
+          if (banglishAddDraftRef.current) {
+            const field = banglishPanelActiveFieldRef.current;
+            banglishDraftAnchorRef.current = null;
+            banglishDraftCursorRef.current = 0;
+            setBanglishAddDraft((curr) => (curr ? { ...curr, [field]: '' } : curr));
+            break;
+          }
           if (nativeConn?.performEditAction) {
             nativeConn.performEditAction('delete all');
           }
@@ -2535,6 +2513,30 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
           const next = !selectionModeRef.current;
           selectionModeRef.current = next;
           setSelectionMode(next);
+          if (banglishAddDraftRef.current) {
+            if (next) {
+              const field = banglishPanelActiveFieldRef.current;
+              const inp =
+                field === 'bangla'
+                  ? banglishPanelBnInputRef.current
+                  : banglishPanelEnInputRef.current;
+              const livePos = inp
+                ? inp.selectionDirection === 'backward'
+                  ? inp.selectionStart ?? banglishDraftCursorRef.current
+                  : inp.selectionEnd ?? banglishDraftCursorRef.current
+                : banglishDraftCursorRef.current;
+              const anchorPos = Math.max(
+                0,
+                Math.min(banglishAddDraftRef.current[field].length, livePos)
+              );
+              banglishDraftCursorRef.current = anchorPos;
+              banglishDraftAnchorRef.current = anchorPos;
+            } else {
+              banglishDraftAnchorRef.current = null;
+            }
+            showToast(next ? 'Selection Mode ON' : 'Selection Mode OFF');
+            break;
+          }
           if (nativeConn?.performEditAction) {
             nativeConn.performEditAction(next ? 'Toggle selection ON' : 'Toggle selection OFF');
           }
@@ -2558,6 +2560,11 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
           break;
         }
         case 'Left': {
+          if (banglishAddDraftRef.current) {
+            const prevPos = banglishDraftCursorRef.current;
+            applyCursorMove(prevPos - 1, prevPos);
+            break;
+          }
           if (nativeConn?.performEditAction) {
             nativeConn.performEditAction('Left');
           }
@@ -2566,6 +2573,11 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
           break;
         }
         case 'Right': {
+          if (banglishAddDraftRef.current) {
+            const prevPos = banglishDraftCursorRef.current;
+            applyCursorMove(prevPos + 1, prevPos);
+            break;
+          }
           if (nativeConn?.performEditAction) {
             nativeConn.performEditAction('Right');
           }
@@ -2863,13 +2875,22 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
       let spaceBeforeText = '';
       let spaceMelodyCount = 0;
       if (key.role === 'space') {
-        const nativeBefore = imeOnlyMode
-          ? getNativeImeConnection()?.getTextBeforeCursor?.(64)
-          : undefined;
-        spaceBeforeText =
-          imeOnlyMode && typeof nativeBefore === 'string'
-            ? nativeBefore
-            : text.slice(0, cursor);
+        const draft = banglishAddDraftRef.current;
+        if (draft) {
+          const fieldText = draft[banglishPanelActiveFieldRef.current];
+          spaceBeforeText = fieldText.slice(
+            0,
+            Math.min(fieldText.length, banglishDraftCursorRef.current)
+          );
+        } else {
+          const nativeBefore = imeOnlyMode
+            ? getNativeImeConnection()?.getTextBeforeCursor?.(64)
+            : undefined;
+          spaceBeforeText =
+            imeOnlyMode && typeof nativeBefore === 'string'
+              ? nativeBefore
+              : text.slice(0, cursor);
+        }
         spaceMelodyCount = triggerSpacebarWordMelody(spaceBeforeText);
       }
 
@@ -2959,7 +2980,7 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
         const isBanglishActive =
           activeLayout.transliterationMode === 'banglish' ||
           activeLayout.id === 'layout-bn-banglish';
-        if (isBanglishActive && (spaceOutput === null || spaceOutput === ' ')) {
+        if (isBanglishActive && !banglishAddDraftRef.current && (spaceOutput === null || spaceOutput === ' ')) {
           const m = beforeText.match(/([a-zA-Z]+)$/);
           if (m && m[1]) {
             const rawBanglish = m[1];
@@ -3001,6 +3022,7 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
           }
         }
         const shouldPromptAddWord =
+          !banglishAddDraftRef.current &&
           state.settings.showSuggestionBar &&
           !isListening &&
           activeSubPanel === 'none' &&
@@ -3086,7 +3108,7 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
         return;
       }
 
-      // Multi-tap output calculation (Single / Double / Triple press)
+      // Multi-tap output calculation with Condition (Single/Double/Triple) prioritized before Normal outputs
       const now = Date.now();
       const windowMs = Math.max(
         state.ruleSettings.doublePressDelayMs,
@@ -3095,54 +3117,41 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
       const isShiftActive = shiftOnce || capsLock;
       const prev = lastTapRef.current;
 
-      const {
-        output: resolvedBaseOutput,
-        replaceCount: baseReplaceCount,
-        nextTapCount,
-        priorContextReplaceCount,
-        hasMultiTap,
-      } = resolveMultiTapBaseOutput(key, prev, now, windowMs, isShiftActive);
-      let output = resolvedBaseOutput;
-      let replaceCount = baseReplaceCount;
-
-      const nativeBeforeForRules = imeOnlyMode
-        ? getNativeImeConnection()?.getTextBeforeCursor?.(64)
-        : undefined;
-      const beforeTextForRules =
-        imeOnlyMode && typeof nativeBeforeForRules === 'string'
-          ? nativeBeforeForRules
-          : text.slice(0, cursor);
-
-      const baseContextBeforeTap =
-        nextTapCount > 1 && replaceCount > 0
-          ? beforeTextForRules.slice(0, Math.max(0, beforeTextForRules.length - replaceCount))
-          : beforeTextForRules;
-
-      const activeBeh = isShiftActive ? key.shiftBehavior : key.behavior;
-      let addedContextReplace = 0;
-      if (activeBeh) {
-        const contextual = resolveContextualKeyOutput(
-          key,
-          baseContextBeforeTap,
-          activeLayout.charClasses,
-          nextTapCount,
-          isShiftActive
+      const activeDraft = banglishAddDraftRef.current;
+      let beforeTextForRules = '';
+      if (activeDraft) {
+        const draftVal = activeDraft[banglishPanelActiveFieldRef.current];
+        beforeTextForRules = draftVal.slice(
+          0,
+          Math.min(draftVal.length, banglishDraftCursorRef.current)
         );
-        if (contextual) {
-          output = contextual.output;
-          if (contextual.replacePrevChars > 0) {
-            if (nextTapCount === 1) {
-              replaceCount += contextual.replacePrevChars;
-              addedContextReplace = contextual.replacePrevChars;
-            } else if (priorContextReplaceCount === 0) {
-              replaceCount += contextual.replacePrevChars;
-              addedContextReplace = contextual.replacePrevChars;
-            } else {
-              addedContextReplace = priorContextReplaceCount;
-            }
-          }
-        }
+      } else {
+        const nativeBeforeForRules = imeOnlyMode
+          ? getNativeImeConnection()?.getTextBeforeCursor?.(64)
+          : undefined;
+        beforeTextForRules =
+          imeOnlyMode && typeof nativeBeforeForRules === 'string'
+            ? nativeBeforeForRules
+            : text.slice(0, cursor);
       }
+
+      const resolvedTap = resolveTapWithConditionPriority({
+        key,
+        prev,
+        now,
+        windowMs,
+        isShiftActive,
+        beforeTextForRules,
+        charClasses: activeLayout.charClasses,
+      });
+      let output = resolvedTap.output;
+      let replaceCount = resolvedTap.replaceCount;
+      const {
+        nextTapCount,
+        hasMultiTap,
+        addedContextReplace,
+        seqBaseBeforeText,
+      } = resolvedTap;
 
       // Check beforeNextCharRules across offset 0 (immediate), offset 1 (1 char later), offset 2 (2 chars later)
       let fusedFromPrevRule = false;
@@ -3263,6 +3272,7 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
           outputLength: nextInsertedLen,
           fusedFromPrevRule,
           addedContextReplace,
+          seqBaseBeforeText,
         });
       }
 
@@ -3821,6 +3831,12 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
     if (activeSubPanel !== 'none' || activeLayout.category === 'calculator') {
       return '';
     }
+    if (banglishAddDraft) {
+      const val = banglishAddDraft[banglishPanelActiveField];
+      const beforeDraft = val.slice(0, Math.min(val.length, banglishDraftCursorRef.current));
+      const match = beforeDraft.match(/([^\s\n.,!?;:()"'[\]{}]+)$/);
+      return match ? match[1] : '';
+    }
     let before = text.slice(0, cursor);
     if (imeOnlyMode) {
       const nativeBefore = getNativeImeConnection()?.getTextBeforeCursor?.(64);
@@ -3830,7 +3846,15 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
     }
     const match = before.match(/([^\s\n.,!?;:()"'[\]{}]+)$/);
     return match ? match[1] : '';
-  }, [text, cursor, imeOnlyMode, activeSubPanel, activeLayout.category]);
+  }, [
+    text,
+    cursor,
+    imeOnlyMode,
+    activeSubPanel,
+    activeLayout.category,
+    banglishAddDraft,
+    banglishPanelActiveField,
+  ]);
 
   const suggestions = useMemo(() => {
     void dbReadyTick;
@@ -4476,9 +4500,188 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                 ? imeOnlyMode
                   ? 'fixed inset-0 pointer-events-none z-40'
                   : 'relative w-full h-[360px] rounded-2xl bg-slate-100/80 border border-dashed border-slate-300 overflow-hidden'
-                : undefined
+                : 'relative w-full'
             }
           >
+            {/* Banglish Directory Panel positioned directly above the keyboard's top border */}
+            {banglishAddDraft && (
+              <div
+                role="dialog"
+                aria-label="Add to Banglish Dictionary"
+                data-testid="banglish-directory-panel"
+                onPointerDown={(e) => e.stopPropagation()}
+                style={
+                  state.settings.floatingMode
+                    ? {
+                        position: 'absolute',
+                        left: `${Math.max(4, floatingRect.x)}px`,
+                        top: `${Math.max(4, floatingRect.y - 168)}px`,
+                        width: `${Math.max(280, floatingRect.width)}px`,
+                      }
+                    : undefined
+                }
+                className={`${
+                  state.settings.floatingMode
+                    ? 'z-50 pointer-events-auto'
+                    : 'relative z-40 mb-2 pointer-events-auto'
+                } rounded-2xl bg-white border border-teal-300 shadow-lg p-3 space-y-2.5`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <h3 className="text-xs font-bold text-slate-900 truncate">
+                      Banglish Directory Panel
+                    </h3>
+                    <span className="text-[10px] font-semibold text-teal-700 bg-teal-50 border border-teal-200 rounded-md px-1.5 py-0.5 shrink-0">
+                      {banglishPanelActiveField === 'bangla'
+                        ? 'Keyboard ▸ Bangla'
+                        : 'Keyboard ▸ Banglish'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Close Banglish directory panel"
+                    onClick={() => setBanglishAddDraft(null)}
+                    className="w-6 h-6 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-2">
+                  <label className="block min-w-0">
+                    <span className="text-[10px] font-bold text-slate-700 block mb-0.5">
+                      Banglish Word
+                    </span>
+                    <input
+                      ref={banglishPanelEnInputRef}
+                      type="text"
+                      data-testid="banglish-panel-en-input"
+                      value={banglishAddDraft.banglish}
+                      onFocus={(e) => {
+                        setBanglishPanelActiveField('banglish');
+                        banglishPanelActiveFieldRef.current = 'banglish';
+                        banglishDraftCursorRef.current =
+                          e.currentTarget.selectionStart ?? e.currentTarget.value.length;
+                      }}
+                      onClick={(e) => {
+                        setBanglishPanelActiveField('banglish');
+                        banglishPanelActiveFieldRef.current = 'banglish';
+                        banglishDraftCursorRef.current =
+                          e.currentTarget.selectionStart ?? e.currentTarget.value.length;
+                      }}
+                      onSelect={(e) => {
+                        if (isProgrammaticSelectionRef.current) return;
+                        if (banglishPanelActiveFieldRef.current === 'banglish') {
+                          banglishDraftCursorRef.current =
+                            e.currentTarget.selectionEnd ?? e.currentTarget.value.length;
+                        }
+                      }}
+                      onChange={(e) => {
+                        const nextVal = e.target.value;
+                        const nextCaret = e.target.selectionStart ?? nextVal.length;
+                        banglishPanelActiveFieldRef.current = 'banglish';
+                        banglishDraftCursorRef.current = nextCaret;
+                        setBanglishAddDraft((curr) =>
+                          curr ? { ...curr, banglish: nextVal } : curr
+                        );
+                      }}
+                      placeholder="kokhonoi"
+                      className={`w-full rounded-xl border px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:outline-none ${
+                        banglishPanelActiveField === 'banglish'
+                          ? 'border-teal-600 bg-white ring-2 ring-teal-500/20'
+                          : 'border-slate-300 bg-slate-50'
+                      }`}
+                    />
+                  </label>
+
+                  <span
+                    aria-hidden="true"
+                    className="pb-1.5 text-base font-bold text-teal-600 select-none"
+                  >
+                    ➽
+                  </span>
+
+                  <label className="block min-w-0">
+                    <span className="text-[10px] font-bold text-slate-700 block mb-0.5">
+                      Bangla Word
+                    </span>
+                    <input
+                      ref={banglishPanelBnInputRef}
+                      type="text"
+                      data-testid="banglish-panel-bn-input"
+                      value={banglishAddDraft.bangla}
+                      onFocus={(e) => {
+                        setBanglishPanelActiveField('bangla');
+                        banglishPanelActiveFieldRef.current = 'bangla';
+                        banglishDraftCursorRef.current =
+                          e.currentTarget.selectionStart ?? e.currentTarget.value.length;
+                      }}
+                      onClick={(e) => {
+                        setBanglishPanelActiveField('bangla');
+                        banglishPanelActiveFieldRef.current = 'bangla';
+                        banglishDraftCursorRef.current =
+                          e.currentTarget.selectionStart ?? e.currentTarget.value.length;
+                      }}
+                      onSelect={(e) => {
+                        if (isProgrammaticSelectionRef.current) return;
+                        if (banglishPanelActiveFieldRef.current === 'bangla') {
+                          banglishDraftCursorRef.current =
+                            e.currentTarget.selectionEnd ?? e.currentTarget.value.length;
+                        }
+                      }}
+                      onChange={(e) => {
+                        const nextVal = e.target.value;
+                        const nextCaret = e.target.selectionStart ?? nextVal.length;
+                        banglishPanelActiveFieldRef.current = 'bangla';
+                        banglishDraftCursorRef.current = nextCaret;
+                        setBanglishAddDraft((curr) =>
+                          curr ? { ...curr, bangla: nextVal } : curr
+                        );
+                      }}
+                      placeholder="কখনোই"
+                      className={`w-full rounded-xl border px-2.5 py-1.5 text-xs font-bold text-teal-950 focus:outline-none ${
+                        banglishPanelActiveField === 'bangla'
+                          ? 'border-teal-600 bg-teal-50/40 ring-2 ring-teal-500/25'
+                          : 'border-teal-300 bg-teal-50/50'
+                      }`}
+                    />
+                  </label>
+                </div>
+
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    data-testid="banglish-panel-cancel-btn"
+                    onClick={() => setBanglishAddDraft(null)}
+                    className="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="banglish-panel-add-btn"
+                    disabled={
+                      !banglishAddDraft.banglish.trim() || !banglishAddDraft.bangla.trim()
+                    }
+                    onClick={() => {
+                      const en = banglishAddDraft.banglish.trim();
+                      const bn = banglishAddDraft.bangla.trim();
+                      if (!en || !bn) return;
+                      const added = addUserBanglishWord(en, bn);
+                      setBanglishAddDraft(null);
+                      if (added) {
+                        showToast(`"${en} ➽ ${bn}" banglish database এ যুক্ত হয়েছে`);
+                      } else {
+                        showToast(`সঠিক Banglish ও Bangla শব্দ লিখুন`);
+                      }
+                    }}
+                    className="px-3.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white text-xs font-bold transition-colors shadow-xs"
+                  >
+                    Add
+                  </button>
+                </div>
+              </div>
+            )}
 
           {(() => {
             const topShape = state.effect.keyboardTopShape ?? 'rounded';
@@ -5844,10 +6047,15 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                           const target = pendingAddWord;
                           setPendingAddWord(null);
                           if (target.lang === 'banglish') {
+                            const initBangla =
+                              target.bangla || transliterateBanglishToBengali(target.word);
+                            setBanglishPanelActiveField('bangla');
+                            banglishPanelActiveFieldRef.current = 'bangla';
+                            banglishDraftCursorRef.current = initBangla.length;
+                            banglishDraftAnchorRef.current = null;
                             setBanglishAddDraft({
                               banglish: target.word,
-                              bangla:
-                                target.bangla || transliterateBanglishToBengali(target.word),
+                              bangla: initBangla,
                             });
                             return;
                           }
@@ -8612,10 +8820,10 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                               <span
                                 data-testid="toggle-sel-active-dot"
                                 aria-label="Selection active"
-                                className="absolute top-1 right-1 w-2 h-2 rounded-full pointer-events-none z-20 ring-1 ring-white/90"
+                                className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full pointer-events-none z-20 ring-1 ring-white/90"
                                 style={{
                                   backgroundColor: activeTheme.accentColor || '#10b981',
-                                  boxShadow: `0 0 6px ${activeTheme.accentColor || '#10b981'}`,
+                                  boxShadow: `0 0 4px ${activeTheme.accentColor || '#10b981'}`,
                                 }}
                               />
                             )}
@@ -8633,10 +8841,10 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
                                 <span
                                   data-testid="spacebar-layout-indicator-dot"
                                   aria-label={`${activeLayout.name} active indicator`}
-                                  className="absolute top-1 right-1.5 w-2 h-2 rounded-full pointer-events-none z-20 ring-1 ring-white/90"
+                                  className="absolute top-1 right-1.5 w-1.5 h-1.5 rounded-full pointer-events-none z-20 ring-1 ring-white/90"
                                   style={{
                                     backgroundColor: dotColor,
-                                    boxShadow: `0 0 5px ${dotColor}`,
+                                    boxShadow: `0 0 4px ${dotColor}`,
                                   }}
                                 />
                               );
@@ -8823,110 +9031,6 @@ export const LiveKeyboardEmulator: React.FC<LiveKeyboardEmulatorProps> = memo(({
         </div>
       )}
 
-      {/* Banglish Directory Panel (Add Unknown Banglish Word) */}
-      {banglishAddDraft && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Add to Banglish Dictionary"
-          data-testid="banglish-directory-panel"
-          className="fixed inset-0 z-[120] bg-slate-950/55 backdrop-blur-xs flex items-center justify-center p-4"
-        >
-          <div className="w-full max-w-md rounded-2xl bg-white border border-teal-200 shadow-2xl p-5 space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm sm:text-base font-bold text-slate-900">
-                Banglish Directory Panel
-              </h3>
-              <button
-                type="button"
-                aria-label="Close Banglish directory panel"
-                onClick={() => setBanglishAddDraft(null)}
-                className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-2.5">
-              <label className="block min-w-0">
-                <span className="text-[11px] font-bold text-slate-700 block mb-1">
-                  Banglish Word
-                </span>
-                <input
-                  type="text"
-                  data-testid="banglish-panel-en-input"
-                  value={banglishAddDraft.banglish}
-                  onChange={(e) =>
-                    setBanglishAddDraft((curr) =>
-                      curr ? { ...curr, banglish: e.target.value } : curr
-                    )
-                  }
-                  placeholder="kokhonoi"
-                  className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-900 focus:outline-none focus:border-teal-600 focus:bg-white"
-                />
-              </label>
-
-              <span
-                aria-hidden="true"
-                className="pb-2 text-lg font-bold text-teal-600 select-none"
-              >
-                ➽
-              </span>
-
-              <label className="block min-w-0">
-                <span className="text-[11px] font-bold text-slate-700 block mb-1">
-                  Bangla Word
-                </span>
-                <input
-                  type="text"
-                  data-testid="banglish-panel-bn-input"
-                  value={banglishAddDraft.bangla}
-                  onChange={(e) =>
-                    setBanglishAddDraft((curr) =>
-                      curr ? { ...curr, bangla: e.target.value } : curr
-                    )
-                  }
-                  placeholder="কখনোই"
-                  className="w-full rounded-xl border border-teal-300 bg-teal-50/50 px-3 py-2 text-sm font-bold text-teal-950 focus:outline-none focus:border-teal-600 focus:bg-white"
-                />
-              </label>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <button
-                type="button"
-                data-testid="banglish-panel-cancel-btn"
-                onClick={() => setBanglishAddDraft(null)}
-                className="px-4 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                data-testid="banglish-panel-add-btn"
-                disabled={
-                  !banglishAddDraft.banglish.trim() || !banglishAddDraft.bangla.trim()
-                }
-                onClick={() => {
-                  const en = banglishAddDraft.banglish.trim();
-                  const bn = banglishAddDraft.bangla.trim();
-                  if (!en || !bn) return;
-                  const added = addUserBanglishWord(en, bn);
-                  setBanglishAddDraft(null);
-                  if (added) {
-                    showToast(`"${en} ➽ ${bn}" banglish database এ যুক্ত হয়েছে`);
-                  } else {
-                    showToast(`সঠিক Banglish ও Bangla শব্দ লিখুন`);
-                  }
-                }}
-                className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white text-xs font-bold transition-colors shadow-xs"
-              >
-                Add
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 });

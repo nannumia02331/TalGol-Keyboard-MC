@@ -492,6 +492,7 @@ export interface MultiTapHistoryEntry {
   count: 1 | 2 | 3;
   insertedLen: number;
   priorContextReplaceCount?: number;
+  seqBaseBeforeText?: string;
 }
 
 export interface MultiTapBaseResolution {
@@ -500,6 +501,214 @@ export interface MultiTapBaseResolution {
   nextTapCount: 1 | 2 | 3;
   priorContextReplaceCount: number;
   hasMultiTap: boolean;
+}
+
+export interface ContextualOutputResolution {
+  output: string;
+  replacePrevChars: number;
+}
+
+export interface ResolvedTapResult {
+  output: string;
+  replaceCount: number;
+  nextTapCount: 1 | 2 | 3;
+  hasMultiTap: boolean;
+  addedContextReplace: number;
+  seqBaseBeforeText: string;
+  matchedContextual: boolean;
+}
+
+export function parseTriggerTokens(raw: string): string[] {
+  if (!raw) return [];
+  if (raw.includes(',') || raw.includes('|')) {
+    return raw
+      .split(/[,|]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+  return [raw];
+}
+
+export function resolveContextualKeyOutput(
+  key: KeyboardKey,
+  beforeCursor: string,
+  charClasses?: { consonants: string; vowels: string; karcinho: string },
+  tapCount: 1 | 2 | 3 = 1,
+  isShiftActive = false
+): ContextualOutputResolution | null {
+  const b = isShiftActive ? key.shiftBehavior : key.behavior;
+  if (!b) return null;
+
+  const tapKey = tapCount === 3 ? 'triple' : tapCount === 2 ? 'double' : 'single';
+
+  // 0. Exact preceding specific characters rule (নির্দিষ্ট বর্ণ বা বর্ণসমষ্টির পরে S/D/T + Keep/Replace Prev)
+  if (b.afterCharRules && b.afterCharRules.length > 0 && beforeCursor.length > 0) {
+    for (const rule of b.afterCharRules) {
+      if (!rule.chars) continue;
+      const triggers = parseTriggerTokens(rule.chars).sort((x, y) => y.length - x.length);
+      const matchedTrigger = triggers.find((t) => t.length > 0 && beforeCursor.endsWith(t));
+      if (!matchedTrigger) continue;
+
+      if (tapCount === 3) {
+        if (rule.tripleReplaceOutput) {
+          return { output: rule.tripleReplaceOutput, replacePrevChars: matchedTrigger.length };
+        }
+        if (rule.tripleOutput) {
+          return { output: rule.tripleOutput, replacePrevChars: 0 };
+        }
+      } else if (tapCount === 2) {
+        if (rule.doubleReplaceOutput) {
+          return { output: rule.doubleReplaceOutput, replacePrevChars: matchedTrigger.length };
+        }
+        if (rule.doubleOutput) {
+          return { output: rule.doubleOutput, replacePrevChars: 0 };
+        }
+      } else {
+        if (rule.replaceOutput) {
+          return { output: rule.replaceOutput, replacePrevChars: matchedTrigger.length };
+        }
+        if (rule.output) {
+          return {
+            output: rule.output,
+            replacePrevChars: rule.replacePrev ? matchedTrigger.length : 0,
+          };
+        }
+      }
+    }
+  }
+
+  const endsWithSpace = /[ \t]$/.test(beforeCursor);
+  const isWordStart =
+    beforeCursor.length === 0 ||
+    /[\s.,!?;:।'"()[\]{}\-—…/\\@#%&*+=<>~`]$/.test(beforeCursor);
+
+  // 1. Word Start (শব্দের শুরুতে Single / Double / Triple) & Sentence Start
+  if (isWordStart) {
+    if (tapCount === 3 && b.wordStartTriple) {
+      return { output: b.wordStartTriple, replacePrevChars: 0 };
+    }
+    if (tapCount === 2 && b.wordStartDouble) {
+      return { output: b.wordStartDouble, replacePrevChars: 0 };
+    }
+    if (tapCount === 1 && (b.wordStartSingle || b.atSentenceStart)) {
+      return { output: (b.wordStartSingle || b.atSentenceStart)!, replacePrevChars: 0 };
+    }
+  }
+
+  const isStartOrNewline =
+    beforeCursor.length === 0 || /^\s*$/.test(beforeCursor) || /\n[ \t]*$/.test(beforeCursor);
+  const isAfterSentenceEndSpace = /[.!?।][ \t]+$/.test(beforeCursor);
+  if (isStartOrNewline || isAfterSentenceEndSpace) {
+    if (tapCount === 1 && b.atSentenceStart) {
+      return { output: b.atSentenceStart, replacePrevChars: 0 };
+    }
+    if (isAfterSentenceEndSpace && b.afterPunctuation && tapCount === 1) {
+      return { output: b.afterPunctuation, replacePrevChars: 0 };
+    }
+    if (endsWithSpace && b.afterSpace && tapCount === 1) {
+      return { output: b.afterSpace, replacePrevChars: 0 };
+    }
+    return null;
+  }
+
+  // 2. After Punctuation
+  if (/[.,!?;:।'"()[\]{}\-—…/\\@#%&*+=<>~`][ \t]*$/.test(beforeCursor)) {
+    if (tapCount === 1 && b.afterPunctuation) {
+      return { output: b.afterPunctuation, replacePrevChars: 0 };
+    }
+    if (endsWithSpace && b.afterSpace && tapCount === 1) {
+      return { output: b.afterSpace, replacePrevChars: 0 };
+    }
+    return null;
+  }
+
+  const lastChar = beforeCursor.slice(-1);
+  if (!lastChar) return null;
+
+  // 2b. Directly After Spacebar
+  if (lastChar === ' ' || lastChar === '\t') {
+    return tapCount === 1 && b.afterSpace ? { output: b.afterSpace, replacePrevChars: 0 } : null;
+  }
+  if (/\s/.test(lastChar)) {
+    return null;
+  }
+
+  const isCustomKar = charClasses?.karcinho ? charClasses.karcinho.includes(lastChar) : false;
+  const isCustomVowel = charClasses?.vowels ? charClasses.vowels.includes(lastChar) : false;
+  const isCustomConsonant = charClasses?.consonants
+    ? charClasses.consonants.includes(lastChar)
+    : false;
+
+  const isKar = isCustomKar || (!charClasses?.karcinho && /[\u09BE-\u09CC\u09D7]/.test(lastChar));
+  const isVowel =
+    isCustomVowel ||
+    (!charClasses?.vowels && /[\u0985-\u0994\u098C\u09E0\u09E1aeiouAEIOU]/.test(lastChar));
+  const isConsonant =
+    isCustomConsonant ||
+    (!charClasses?.consonants &&
+      /[\u0995-\u09B9\u09CE\u09DC-\u09DF\u0981-\u0983\u09CDbcdfghjklmnpqrstvwxyzBCDFGHJKLMNPQRSTVWXYZ]/.test(
+        lastChar
+      ));
+
+  // 3. After Karcinho (Single / Double / Triple)
+  if (isKar) {
+    if (tapCount === 3 && b.afterKarcinhoTriple) {
+      return { output: b.afterKarcinhoTriple, replacePrevChars: 0 };
+    }
+    if (tapCount === 2 && b.afterKarcinhoDouble) {
+      return { output: b.afterKarcinhoDouble, replacePrevChars: 0 };
+    }
+    if (tapCount === 1) {
+      const out = b.afterKarcinhoSingle || b.afterKarcinho || b.afterVowelOrKar;
+      return out ? { output: out, replacePrevChars: 0 } : null;
+    }
+    return null;
+  }
+
+  // 4. After Vowel (Single / Double / Triple + Keep Prev vs Replace Prev)
+  if (isVowel) {
+    const cond = b.afterVowelCond?.[tapKey];
+    if (cond?.replacePrevOutput) {
+      return { output: cond.replacePrevOutput, replacePrevChars: lastChar.length };
+    }
+    if (cond?.output) {
+      return { output: cond.output, replacePrevChars: 0 };
+    }
+    if (tapCount === 3 && b.afterVowelTriple) {
+      return { output: b.afterVowelTriple, replacePrevChars: 0 };
+    }
+    if (tapCount === 2 && b.afterVowelDouble) {
+      return { output: b.afterVowelDouble, replacePrevChars: 0 };
+    }
+    if (tapCount === 1) {
+      const out = b.afterVowel || b.afterVowelOrKar;
+      return out ? { output: out, replacePrevChars: 0 } : null;
+    }
+    return null;
+  }
+
+  // 5. After Consonant (Single / Double / Triple + Keep Prev vs Replace Prev)
+  if (isConsonant) {
+    const cond = b.afterConsonantCond?.[tapKey];
+    if (cond?.replacePrevOutput) {
+      return { output: cond.replacePrevOutput, replacePrevChars: lastChar.length };
+    }
+    if (cond?.output) {
+      return { output: cond.output, replacePrevChars: 0 };
+    }
+    if (tapCount === 3 && b.afterConsonantTriple) {
+      return { output: b.afterConsonantTriple, replacePrevChars: 0 };
+    }
+    if (tapCount === 2 && b.afterConsonantDouble) {
+      return { output: b.afterConsonantDouble, replacePrevChars: 0 };
+    }
+    if (tapCount === 1 && b.afterConsonant) {
+      return { output: b.afterConsonant, replacePrevChars: 0 };
+    }
+    return null;
+  }
+
+  return null;
 }
 
 function behaviorHasMultiTap(b?: KeyBehaviorConfig): boolean {
@@ -594,6 +803,102 @@ export function resolveMultiTapBaseOutput(
   };
 }
 
+/**
+ * Resolves a key tap with Condition outputs (After Consonant / After Vowel / After Karcinho /
+ * Word Start / After Specific Char / After Space / After Punctuation) ALWAYS prioritized over
+ * Normal single / double / triple press outputs across any layout.
+ */
+export function resolveTapWithConditionPriority(params: {
+  key: KeyboardKey;
+  prev: MultiTapHistoryEntry | null;
+  now: number;
+  windowMs: number;
+  isShiftActive: boolean;
+  beforeTextForRules: string;
+  charClasses?: { consonants: string; vowels: string; karcinho: string };
+}): ResolvedTapResult {
+  const { key, prev, now, windowMs, isShiftActive, beforeTextForRules, charClasses } = params;
+  const base = resolveMultiTapBaseOutput(key, prev, now, windowMs, isShiftActive);
+  const { nextTapCount, priorContextReplaceCount, hasMultiTap } = base;
+
+  const prevInserted = prev?.insertedLen ?? 0;
+  const seqBaseBeforeText =
+    nextTapCount === 1
+      ? beforeTextForRules
+      : prev?.seqBaseBeforeText !== undefined
+      ? prev.seqBaseBeforeText
+      : beforeTextForRules.slice(0, Math.max(0, beforeTextForRules.length - prevInserted));
+
+  const contextual = resolveContextualKeyOutput(
+    key,
+    seqBaseBeforeText,
+    charClasses,
+    nextTapCount,
+    isShiftActive
+  );
+
+  let output = base.output;
+  let replaceCount = base.replaceCount;
+  let addedContextReplace = 0;
+  let matchedContextual = false;
+
+  if (contextual) {
+    matchedContextual = true;
+    output = contextual.output;
+    if (nextTapCount === 1) {
+      replaceCount = contextual.replacePrevChars;
+      addedContextReplace = contextual.replacePrevChars;
+    } else if (contextual.replacePrevChars > 0) {
+      if (priorContextReplaceCount === 0) {
+        replaceCount = prevInserted + contextual.replacePrevChars;
+        addedContextReplace = contextual.replacePrevChars;
+      } else {
+        replaceCount = prevInserted;
+        addedContextReplace = priorContextReplaceCount;
+      }
+    } else if (priorContextReplaceCount > 0) {
+      const restoredPrefix = seqBaseBeforeText.slice(-priorContextReplaceCount);
+      output = `${restoredPrefix}${contextual.output}`;
+      replaceCount = prevInserted;
+      addedContextReplace = 0;
+    } else {
+      replaceCount = prevInserted;
+      addedContextReplace = 0;
+    }
+  } else if (nextTapCount > 1 && base.replaceCount === 0) {
+    // Neither conditional double/triple nor normal double/triple matched:
+    // this tap appends after current text rather than replacing the previous tap.
+    const appendContextual = resolveContextualKeyOutput(
+      key,
+      beforeTextForRules,
+      charClasses,
+      1,
+      isShiftActive
+    );
+    if (appendContextual) {
+      matchedContextual = true;
+      output = appendContextual.output;
+      replaceCount = appendContextual.replacePrevChars;
+      addedContextReplace = appendContextual.replacePrevChars;
+    }
+  } else if (nextTapCount > 1 && base.replaceCount > 0 && priorContextReplaceCount > 0) {
+    const restoredPrefix = seqBaseBeforeText.slice(-priorContextReplaceCount);
+    output = `${restoredPrefix}${base.output}`;
+    replaceCount = prevInserted;
+    addedContextReplace = 0;
+  }
+
+  return {
+    output,
+    replaceCount,
+    nextTapCount,
+    hasMultiTap,
+    addedContextReplace,
+    seqBaseBeforeText,
+    matchedContextual,
+  };
+}
+
 export function createNextTapState(params: {
   keyId: string;
   now: number;
@@ -601,6 +906,7 @@ export function createNextTapState(params: {
   outputLength: number;
   fusedFromPrevRule: boolean;
   addedContextReplace: number;
+  seqBaseBeforeText?: string;
 }): MultiTapHistoryEntry | null {
   if (params.fusedFromPrevRule) return null;
   return {
@@ -609,6 +915,9 @@ export function createNextTapState(params: {
     count: params.nextTapCount,
     insertedLen: params.outputLength,
     priorContextReplaceCount: params.addedContextReplace,
+    ...(params.seqBaseBeforeText !== undefined
+      ? { seqBaseBeforeText: params.seqBaseBeforeText }
+      : {}),
   };
 }
 

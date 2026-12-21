@@ -4,6 +4,7 @@ import { INITIAL_TALGOL_STATE } from '../data/defaultData';
 import {
   applyDefaultLayoutAssignment,
   applyLayoutTypeToLayout,
+  createNextTapState,
   createSaveAsLayout,
   DEFAULT_LAYOUT_TYPE_OPTIONS,
   deleteExistingLayout,
@@ -15,6 +16,7 @@ import {
   resolveAssignedDefaultLayout,
   resolveLayoutTypeOption,
   resolveMultiTapBaseOutput,
+  resolveTapWithConditionPriority,
   UNIQUE_LAYOUT_NAME_WARNING,
   validateUniqueLayoutName,
 } from './layoutStudioLogic';
@@ -280,5 +282,269 @@ describe('Layout Editor Studio Logic', () => {
     assert.equal(t3Custom.output, 'ক্ষ');
     assert.equal(t3Custom.replaceCount, 2);
     assert.equal(t3Custom.nextTapCount, 3);
+  });
+
+  it('prioritizes After Consonant, After Vowel, After Karcinho, and Word Start S/D/T outputs over Normal outputs even when normal double/triple are empty', () => {
+    const baseKey = {
+      ...INITIAL_TALGOL_STATE.layouts[0].rows[0].keys[0],
+      id: 'k-cond-priority',
+      singlePress: 'ন',
+      doublePress: '',
+      triplePress: '',
+      shiftOutput: 'ণ',
+      behavior: {
+        wordStartSingle: 'অ',
+        wordStartDouble: 'আ',
+        wordStartTriple: 'অ্যা',
+        afterConsonant: 'া',
+        afterConsonantDouble: 'ি',
+        afterConsonantTriple: 'ী',
+        afterVowel: 'য়',
+        afterVowelDouble: 'য়ো',
+        afterVowelTriple: 'য়া',
+        afterKarcinhoSingle: 'ং',
+        afterKarcinhoDouble: 'ঃ',
+        afterKarcinhoTriple: 'ঁ',
+      },
+    };
+
+    // 1. Word Start S/D/T beats normal even with empty normal doublePress/triplePress
+    const ws1 = resolveTapWithConditionPriority({
+      key: baseKey,
+      prev: null,
+      now: 1000,
+      windowMs: 500,
+      isShiftActive: false,
+      beforeTextForRules: '',
+    });
+    assert.equal(ws1.output, 'অ');
+    assert.equal(ws1.replaceCount, 0);
+    const wsState1 = createNextTapState({
+      keyId: baseKey.id,
+      now: 1000,
+      nextTapCount: ws1.nextTapCount,
+      outputLength: ws1.output.length,
+      fusedFromPrevRule: false,
+      addedContextReplace: ws1.addedContextReplace,
+      seqBaseBeforeText: ws1.seqBaseBeforeText,
+    });
+
+    const ws2 = resolveTapWithConditionPriority({
+      key: baseKey,
+      prev: wsState1,
+      now: 1200,
+      windowMs: 500,
+      isShiftActive: false,
+      beforeTextForRules: 'অ',
+    });
+    assert.equal(ws2.output, 'আ');
+    assert.equal(ws2.replaceCount, 1);
+    const wsState2 = createNextTapState({
+      keyId: baseKey.id,
+      now: 1200,
+      nextTapCount: ws2.nextTapCount,
+      outputLength: ws2.output.length,
+      fusedFromPrevRule: false,
+      addedContextReplace: ws2.addedContextReplace,
+      seqBaseBeforeText: ws2.seqBaseBeforeText,
+    });
+
+    const ws3 = resolveTapWithConditionPriority({
+      key: baseKey,
+      prev: wsState2,
+      now: 1400,
+      windowMs: 500,
+      isShiftActive: false,
+      beforeTextForRules: 'আ',
+    });
+    assert.equal(ws3.output, 'অ্যা');
+    assert.equal(ws3.replaceCount, 1);
+
+    // 2. After Consonant S/D/T beats normal (and beats afterKarcinho on Tap 2 because seqBaseBeforeText is 'ক')
+    const keyWithNormalMulti = {
+      ...baseKey,
+      doublePress: 'প',
+      triplePress: 'ফ',
+    };
+    const ac1 = resolveTapWithConditionPriority({
+      key: keyWithNormalMulti,
+      prev: null,
+      now: 2000,
+      windowMs: 500,
+      isShiftActive: false,
+      beforeTextForRules: 'ক',
+    });
+    assert.equal(ac1.output, 'া');
+    assert.equal(ac1.replaceCount, 0);
+    const acState1 = createNextTapState({
+      keyId: keyWithNormalMulti.id,
+      now: 2000,
+      nextTapCount: ac1.nextTapCount,
+      outputLength: ac1.output.length,
+      fusedFromPrevRule: false,
+      addedContextReplace: ac1.addedContextReplace,
+      seqBaseBeforeText: ac1.seqBaseBeforeText,
+    });
+
+    const ac2 = resolveTapWithConditionPriority({
+      key: keyWithNormalMulti,
+      prev: acState1,
+      now: 2180,
+      windowMs: 500,
+      isShiftActive: false,
+      beforeTextForRules: 'কা',
+    });
+    assert.equal(ac2.output, 'ি');
+    assert.equal(ac2.replaceCount, 1);
+    const acState2 = createNextTapState({
+      keyId: keyWithNormalMulti.id,
+      now: 2180,
+      nextTapCount: ac2.nextTapCount,
+      outputLength: ac2.output.length,
+      fusedFromPrevRule: false,
+      addedContextReplace: ac2.addedContextReplace,
+      seqBaseBeforeText: ac2.seqBaseBeforeText,
+    });
+
+    const ac3 = resolveTapWithConditionPriority({
+      key: keyWithNormalMulti,
+      prev: acState2,
+      now: 2340,
+      windowMs: 500,
+      isShiftActive: false,
+      beforeTextForRules: 'কি',
+    });
+    assert.equal(ac3.output, 'ী');
+    assert.equal(ac3.replaceCount, 1);
+
+    // 3. After Karcinho S/D/T
+    const ak1 = resolveTapWithConditionPriority({
+      key: baseKey,
+      prev: null,
+      now: 3000,
+      windowMs: 500,
+      isShiftActive: false,
+      beforeTextForRules: 'কা',
+    });
+    assert.equal(ak1.output, 'ং');
+    const akState1 = createNextTapState({
+      keyId: baseKey.id,
+      now: 3000,
+      nextTapCount: ak1.nextTapCount,
+      outputLength: ak1.output.length,
+      fusedFromPrevRule: false,
+      addedContextReplace: ak1.addedContextReplace,
+      seqBaseBeforeText: ak1.seqBaseBeforeText,
+    });
+    const ak2 = resolveTapWithConditionPriority({
+      key: baseKey,
+      prev: akState1,
+      now: 3200,
+      windowMs: 500,
+      isShiftActive: false,
+      beforeTextForRules: 'কাং',
+    });
+    assert.equal(ak2.output, 'ঃ');
+    assert.equal(ak2.replaceCount, 1);
+
+    // 4. After Vowel replacePrevOutput S/D/T keeps sequence base intact across taps
+    const avKey = {
+      ...baseKey,
+      behavior: {
+        afterVowelCond: {
+          single: { replacePrevOutput: 'ঐ' },
+          double: { replacePrevOutput: 'ঔ' },
+          triple: { output: 'ঃ' },
+        },
+      },
+    };
+    const av1 = resolveTapWithConditionPriority({
+      key: avKey,
+      prev: null,
+      now: 4000,
+      windowMs: 500,
+      isShiftActive: false,
+      beforeTextForRules: 'এ',
+    });
+    assert.equal(av1.output, 'ঐ');
+    assert.equal(av1.replaceCount, 1);
+    const avState1 = createNextTapState({
+      keyId: avKey.id,
+      now: 4000,
+      nextTapCount: av1.nextTapCount,
+      outputLength: av1.output.length,
+      fusedFromPrevRule: false,
+      addedContextReplace: av1.addedContextReplace,
+      seqBaseBeforeText: av1.seqBaseBeforeText,
+    });
+    const av2 = resolveTapWithConditionPriority({
+      key: avKey,
+      prev: avState1,
+      now: 4180,
+      windowMs: 500,
+      isShiftActive: false,
+      beforeTextForRules: 'ঐ',
+    });
+    assert.equal(av2.output, 'ঔ');
+    assert.equal(av2.replaceCount, 1);
+    const avState2 = createNextTapState({
+      keyId: avKey.id,
+      now: 4180,
+      nextTapCount: av2.nextTapCount,
+      outputLength: av2.output.length,
+      fusedFromPrevRule: false,
+      addedContextReplace: av2.addedContextReplace,
+      seqBaseBeforeText: av2.seqBaseBeforeText,
+    });
+    // Triple does not set replacePrevOutput, so it restores 'এ' + 'ঃ'
+    const av3 = resolveTapWithConditionPriority({
+      key: avKey,
+      prev: avState2,
+      now: 4320,
+      windowMs: 500,
+      isShiftActive: false,
+      beforeTextForRules: 'ঔ',
+    });
+    assert.equal(av3.output, 'এঃ');
+    assert.equal(av3.replaceCount, 1);
+
+    // 5. Fallback to normal double/triple when condition only defines single
+    const fallbackKey = {
+      ...baseKey,
+      singlePress: 'a',
+      doublePress: 'b',
+      triplePress: 'c',
+      behavior: {
+        wordStartSingle: 'A',
+      },
+    };
+    const fb1 = resolveTapWithConditionPriority({
+      key: fallbackKey,
+      prev: null,
+      now: 5000,
+      windowMs: 500,
+      isShiftActive: false,
+      beforeTextForRules: '',
+    });
+    assert.equal(fb1.output, 'A');
+    const fbState1 = createNextTapState({
+      keyId: fallbackKey.id,
+      now: 5000,
+      nextTapCount: fb1.nextTapCount,
+      outputLength: fb1.output.length,
+      fusedFromPrevRule: false,
+      addedContextReplace: fb1.addedContextReplace,
+      seqBaseBeforeText: fb1.seqBaseBeforeText,
+    });
+    const fb2 = resolveTapWithConditionPriority({
+      key: fallbackKey,
+      prev: fbState1,
+      now: 5150,
+      windowMs: 500,
+      isShiftActive: false,
+      beforeTextForRules: 'A',
+    });
+    assert.equal(fb2.output, 'b');
+    assert.equal(fb2.replaceCount, 1);
   });
 });
